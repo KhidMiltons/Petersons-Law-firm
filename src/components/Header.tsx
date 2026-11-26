@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Menu, X, Globe, Search, ShieldCheck, Lock, Sun, BookOpen } from 'lucide-react';
+import { Menu, X, Globe, Search, ShieldCheck, Lock, Sun, BookOpen, Scale, Briefcase } from 'lucide-react';
 import { useLanguage, Language } from '../context/LanguageContext';
 import { useReadingProgress } from '../context/ReadingProgressContext';
 import { GlobalTimeClock } from './GlobalTimeClock';
@@ -11,13 +11,17 @@ interface HeaderProps {
   onOpenVault: () => void;
   onOpenSearch: () => void;
   onOpenPortal?: () => void;
+  onOpenMemoDraft?: () => void;
+  onOpenAdvocatePortal?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({ 
   onOpenConsultation, 
   onOpenVault, 
   onOpenSearch,
-  onOpenPortal
+  onOpenPortal,
+  onOpenMemoDraft,
+  onOpenAdvocatePortal
 }) => {
   const { language, t } = useLanguage();
   const { 
@@ -281,6 +285,32 @@ export const Header: React.FC<HeaderProps> = ({
                 >
                   <ShieldCheck className="w-3.5 h-3.5 text-[#C5A880] shrink-0" />
                 </button>
+
+                {/* Legal Memo Draft AI Tool (Icon-only on lg/xl so 1280px never overflows) */}
+                {onOpenMemoDraft && (
+                  <button
+                    type="button"
+                    onClick={onOpenMemoDraft}
+                    className="hidden lg:inline-flex items-center gap-1.5 p-1.5 rounded-lg bg-[#101622] hover:bg-[#162030] border border-[#C5A880]/40 hover:border-[#C5A880] text-xs font-medium text-[#E4C999] hover:text-white transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                    title={language === 'sw' ? 'Rasimu ya Kumbukumbu (Gemini AI)' : 'Legal Memo Draft (Gemini AI)'}
+                    aria-label={language === 'sw' ? 'Rasimu ya Kumbukumbu' : 'Legal Memo Draft'}
+                  >
+                    <Scale className="w-3.5 h-3.5 text-[#C5A880] shrink-0" />
+                  </button>
+                )}
+
+                {/* Advocate & Admin Portal (Icon-only on lg/xl so 1280px bar remains overflow-free) */}
+                {onOpenAdvocatePortal && (
+                  <button
+                    type="button"
+                    onClick={onOpenAdvocatePortal}
+                    className="hidden lg:inline-flex items-center gap-1.5 p-1.5 rounded-lg bg-[#101622] hover:bg-[#162030] border border-[#C5A880]/40 hover:border-[#C5A880] text-xs font-medium text-[#E4C999] hover:text-white transition-all whitespace-nowrap shrink-0 cursor-pointer"
+                    title={language === 'sw' ? 'Tovuti ya Mawakili na Admin' : 'Advocate & Admin Portal'}
+                    aria-label={language === 'sw' ? 'Tovuti ya Mawakili na Admin' : 'Advocate & Admin Portal'}
+                  >
+                    <Briefcase className="w-3.5 h-3.5 text-[#C5A880] shrink-0" />
+                  </button>
+                )}
               </div>
 
               {/* Search / "Tafuta" Trigger Button — cleanly positioned inside right edge with comfortable margin */}
@@ -441,6 +471,50 @@ export const Header: React.FC<HeaderProps> = ({
                 </span>
                 <span className="text-[10px] font-mono text-emerald-400 whitespace-nowrap shrink-0">256-Bit SSL</span>
               </button>
+
+              {/* Legal Memo Draft Tool inside Drawer */}
+              {onOpenMemoDraft && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenMemoDraft();
+                  }}
+                  className="w-full flex items-center justify-between gap-2 p-2.5 bg-[#121927] hover:bg-[#1A2438] border border-[#C5A880]/40 rounded-lg text-sm text-[#E4C999] font-medium cursor-pointer"
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <Scale className="w-4 h-4 text-[#C5A880] shrink-0" />
+                    <span className="truncate whitespace-nowrap">
+                      {language === 'sw' ? 'Rasimu ya Kumbukumbu' : 'Legal Memo Draft'}
+                    </span>
+                  </span>
+                  <span className="text-[10px] font-mono text-[#C5A880] whitespace-nowrap shrink-0">
+                    GEMINI AI
+                  </span>
+                </button>
+              )}
+
+              {/* Advocate & Admin Portal inside Drawer */}
+              {onOpenAdvocatePortal && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    onOpenAdvocatePortal();
+                  }}
+                  className="w-full flex items-center justify-between gap-2 p-2.5 bg-[#121927] hover:bg-[#1A2438] border border-[#C5A880]/40 rounded-lg text-sm text-[#E4C999] font-medium cursor-pointer"
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <Briefcase className="w-4 h-4 text-[#C5A880] shrink-0" />
+                    <span className="truncate whitespace-nowrap">
+                      {language === 'sw' ? 'Tovuti ya Mawakili & Admin' : 'Advocate & Admin Portal'}
+                    </span>
+                  </span>
+                  <span className="text-[10px] font-mono text-[#C5A880] whitespace-nowrap shrink-0">
+                    COUNSEL
+                  </span>
+                </button>
+              )}
 
               {/* Global Time Clock Hubs inside Mobile Menu */}
               <div className="pt-2">

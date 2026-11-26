@@ -24,6 +24,7 @@ import { DocumentSearchModal } from './DocumentSearchModal';
 import { MeetingAlertsModal } from './MeetingAlertsModal';
 import { LegalSummaryModal } from './LegalSummaryModal';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
+import { VersionHistorySidebar } from './VersionHistorySidebar';
 
 interface ClientDashboardProps {
   matter: ClientMatter;
@@ -31,6 +32,8 @@ interface ClientDashboardProps {
   onLogout: () => void;
   onClose: () => void;
   initialTab?: 'status' | 'documents' | 'consultations' | 'billing' | 'dispatch';
+  isVersionHistoryOpen?: boolean;
+  onToggleVersionHistory?: () => void;
 }
 
 export const ClientDashboard: React.FC<ClientDashboardProps> = ({
@@ -38,9 +41,21 @@ export const ClientDashboard: React.FC<ClientDashboardProps> = ({
   onSelectMatter,
   onLogout,
   onClose,
-  initialTab = 'status'
+  initialTab = 'status',
+  isVersionHistoryOpen: controlledVersionOpen,
+  onToggleVersionHistory,
 }) => {
   const { t } = useLanguage();
+  const [localVersionOpen, setLocalVersionOpen] = useState(false);
+  const isVersionSidebarVisible =
+    controlledVersionOpen !== undefined ? controlledVersionOpen : localVersionOpen;
+  const handleToggleVersionSidebar = () => {
+    if (onToggleVersionHistory) {
+      onToggleVersionHistory();
+    } else {
+      setLocalVersionOpen((prev) => !prev);
+    }
+  };
   const [activeTab, setActiveTab] = useState<'status' | 'documents' | 'consultations' | 'billing' | 'dispatch'>(initialTab);
   const [localDocs, setLocalDocs] = useState<MatterDocument[]>(matter.documents || []);
   const [signingDoc, setSigningDoc] = useState<MatterDocument | null>(null);
@@ -771,6 +786,21 @@ Upper Hill Chambers, Nairobi
             </button>
 
             <button
+              type="button"
+              onClick={handleToggleVersionSidebar}
+              aria-expanded={isVersionSidebarVisible}
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition-all cursor-pointer ${
+                isVersionSidebarVisible
+                  ? 'bg-[#C5A880] text-[#0A0E17] border-[#C5A880]'
+                  : 'bg-[#172132] hover:bg-[#1F2C44] text-[#E4C999] border-[#C5A880]/30'
+              }`}
+              title="Toggle Drafts & Legal Memos Version History Sidebar"
+            >
+              <History className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">Version History</span>
+            </button>
+
+            <button
               onClick={() => setIsStatementModalOpen(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 bg-[#172132] hover:bg-[#C5A880] hover:text-[#0A0E17] text-[#C5A880] text-xs font-medium rounded-lg border border-[#C5A880]/30 transition-all"
             >
@@ -970,6 +1000,7 @@ Upper Hill Chambers, Nairobi
         </div>
 
         {/* Tab Content Body (Scrollable) */}
+        <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
 
           {/* Urgent Upcoming Meeting & Court Hearing Alert Banner */}
@@ -2321,6 +2352,13 @@ Upper Hill Chambers, Nairobi
             </div>
           )}
 
+        </div>
+        {isVersionSidebarVisible && (
+          <VersionHistorySidebar
+            activeMatterReference={matter.reference}
+            onClose={handleToggleVersionSidebar}
+          />
+        )}
         </div>
 
         {/* Footer Bar */}

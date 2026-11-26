@@ -1,0 +1,369 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Pillar 4.1: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== GLOBAL HARDENED PRIMITIVES ====================
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isOwner(uid) {
+      return isVerifiedEmail() && request.auth.uid == uid;
+    }
+
+    // Cost-optimized token-claim admin check (safe inside allow list with zero DB reads)
+    function isBootstrapAdmin() {
+      return isVerifiedEmail() && request.auth.token.email == 'miltonangwenyi@gmail.com';
+    }
+
+    // Full admin check for single-document operations (supports bootstrapped + delegated admins)
+    function isAdmin() {
+      return isBootstrapAdmin() || (
+        isVerifiedEmail() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // ==================== ENTITY VALIDATION BLUEPRINTS ====================
+    function isValidAdminUser(data, docId) {
+      return data.keys().hasAll(['uid', 'email', 'name', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'name', 'createdAt']) &&
+        data.uid == docId &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidAdvocatePublicProfile(data, docId) {
+      return data.keys().hasAll([
+          'advocateId', 'ownerUid', 'name', 'title', 'role', 'credentials',
+          'bio', 'specialties', 'rollNumber', 'availabilityStatus', 'isPublicDirectory', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'advocateId', 'ownerUid', 'name', 'title', 'role', 'credentials',
+          'bio', 'specialties', 'rollNumber', 'availabilityStatus', 'isPublicDirectory', 'updatedAt'
+        ]) &&
+        data.advocateId == docId &&
+        isValidId(data.advocateId) &&
+        data.ownerUid is string && data.ownerUid.size() <= 128 &&
+        (data.ownerUid == '' || isValidId(data.ownerUid)) &&
+        data.name is string && data.name.size() >= 2 && data.name.size() <= 120 &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 120 &&
+        data.role is string && data.role.size() >= 2 && data.role.size() <= 160 &&
+        data.credentials is string && data.credentials.size() >= 2 && data.credentials.size() <= 300 &&
+        data.bio is string && data.bio.size() >= 10 && data.bio.size() <= 2000 &&
+        data.specialties is list && data.specialties.size() >= 1 && data.specialties.size() <= 10 &&
+        data.specialties[0] is string && data.specialties[0].size() >= 1 && data.specialties[0].size() <= 100 &&
+        data.rollNumber is string && data.rollNumber.size() >= 3 && data.rollNumber.size() <= 40 &&
+        data.availabilityStatus in ['In Chambers', 'In Court', 'In Arbitration', 'On Leave'] &&
+        data.isPublicDirectory is bool && data.isPublicDirectory == true &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdvocatePrivateProfile(data, docId) {
+      return data.keys().hasAll(['advocateId', 'ownerUid', 'email', 'phone', 'lskPractisingCert', 'updatedAt']) &&
+        data.keys().hasOnly(['advocateId', 'ownerUid', 'email', 'phone', 'lskPractisingCert', 'updatedAt']) &&
+        data.advocateId == docId &&
+        isValidId(data.advocateId) &&
+        isValidId(data.ownerUid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.phone is string && data.phone.size() >= 5 && data.phone.size() <= 40 &&
+        data.lskPractisingCert is string && data.lskPractisingCert.size() >= 2 && data.lskPractisingCert.size() <= 60 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdvocateRequest(data, docId) {
+      return data.keys().hasAll([
+          'requestId', 'advocateId', 'advocateName', 'ownerUid', 'requestType',
+          'subject', 'details', 'proposedChangesSummary', 'status', 'adminNote',
+          'reviewedByEmail', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'requestId', 'advocateId', 'advocateName', 'ownerUid', 'requestType',
+          'subject', 'details', 'proposedChangesSummary', 'status', 'adminNote',
+          'reviewedByEmail', 'createdAt', 'updatedAt'
+        ]) &&
+        data.requestId == docId &&
+        isValidId(data.requestId) &&
+        isValidId(data.advocateId) &&
+        data.advocateName is string && data.advocateName.size() >= 2 && data.advocateName.size() <= 120 &&
+        isValidId(data.ownerUid) &&
+        data.requestType in ['profile_update', 'hearing_cover', 'chambers_leave', 'filing_disbursement', 'file_reassignment'] &&
+        data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 180 &&
+        data.details is string && data.details.size() >= 5 && data.details.size() <= 2000 &&
+        data.proposedChangesSummary is string && data.proposedChangesSummary.size() <= 1000 &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        data.adminNote is string && data.adminNote.size() <= 1000 &&
+        data.reviewedByEmail is string && data.reviewedByEmail.size() <= 160 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCourtDate(data, docId) {
+      return data.keys().hasAll([
+          'courtDateId', 'advocateId', 'advocateName', 'ownerUid', 'matterReference',
+          'caseTitle', 'courtForum', 'courtRoom', 'hearingDate', 'hearingTime',
+          'hearingType', 'status', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'courtDateId', 'advocateId', 'advocateName', 'ownerUid', 'matterReference',
+          'caseTitle', 'courtForum', 'courtRoom', 'hearingDate', 'hearingTime',
+          'hearingType', 'status', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.courtDateId == docId &&
+        isValidId(data.courtDateId) &&
+        isValidId(data.advocateId) &&
+        data.advocateName is string && data.advocateName.size() >= 2 && data.advocateName.size() <= 120 &&
+        isValidId(data.ownerUid) &&
+        data.matterReference is string && data.matterReference.size() >= 2 && data.matterReference.size() <= 80 &&
+        data.caseTitle is string && data.caseTitle.size() >= 3 && data.caseTitle.size() <= 220 &&
+        data.courtForum is string && data.courtForum.size() >= 2 && data.courtForum.size() <= 160 &&
+        data.courtRoom is string && data.courtRoom.size() <= 120 &&
+        data.hearingDate is string && data.hearingDate.size() == 10 && data.hearingDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.hearingTime is string && data.hearingTime.size() >= 4 && data.hearingTime.size() <= 20 &&
+        data.hearingType in ['Hearing', 'Mention', 'Ruling', 'Arbitration', 'Case Management'] &&
+        data.status in ['scheduled', 'heard', 'adjourned', 'settled'] &&
+        data.notes is string && data.notes.size() <= 1500 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdvocateActivity(data, docId) {
+      return data.keys().hasAll([
+          'activityId', 'advocateId', 'advocateName', 'ownerUid',
+          'category', 'title', 'description', 'matterReference', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'activityId', 'advocateId', 'advocateName', 'ownerUid',
+          'category', 'title', 'description', 'matterReference', 'createdAt'
+        ]) &&
+        data.activityId == docId &&
+        isValidId(data.activityId) &&
+        isValidId(data.advocateId) &&
+        data.advocateName is string && data.advocateName.size() >= 2 && data.advocateName.size() <= 120 &&
+        isValidId(data.ownerUid) &&
+        data.category in ['profile_edit', 'court_appearance', 'request_submitted', 'pleading_filed', 'client_conference'] &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 180 &&
+        data.description is string && data.description.size() >= 2 && data.description.size() <= 1500 &&
+        data.matterReference is string && data.matterReference.size() <= 80 &&
+        data.createdAt is timestamp;
+    }
+
+    // Master Gate: Verify parent advocate public profile exists and caller owns it
+    function ownsAdvocateSeat(advocateId) {
+      return exists(/databases/$(database)/documents/advocatePublicProfiles/$(advocateId)) &&
+        get(/databases/$(database)/documents/advocatePublicProfiles/$(advocateId)).data.ownerUid == request.auth.uid;
+    }
+
+    // ==================== COLLECTION RULES ====================
+
+    // 1. Admins Registry
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isBootstrapAdmin();
+      allow create: if isValidId(uid) &&
+        isValidAdminUser(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        (isBootstrapAdmin() || isAdmin());
+      allow update: if isValidId(uid) &&
+        isValidAdminUser(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        isAdmin();
+      allow delete: if isValidId(uid) && isAdmin();
+    }
+
+    // 2. Non-PII Public Advocate Profiles
+    match /advocatePublicProfiles/{advocateId} {
+      allow get: if isValidId(advocateId) && (resource == null || existing().isPublicDirectory == true);
+      allow list: if resource.data.isPublicDirectory == true;
+
+      allow create: if isVerifiedEmail() &&
+        isValidId(advocateId) &&
+        isValidAdvocatePublicProfile(incoming(), advocateId) &&
+        incoming().updatedAt == request.time &&
+        (isAdmin() || incoming().ownerUid == request.auth.uid);
+
+      allow update: if isVerifiedEmail() &&
+        isValidId(advocateId) &&
+        isValidAdvocatePublicProfile(incoming(), advocateId) &&
+        incoming().advocateId == existing().advocateId &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          // Claiming an unclaimed seeded firm seat
+          (
+            existing().ownerUid == '' &&
+            incoming().ownerUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['ownerUid', 'updatedAt'])
+          ) ||
+          // Owner advocate editing permitted professional info fields
+          (
+            existing().ownerUid == request.auth.uid &&
+            incoming().ownerUid == existing().ownerUid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'title', 'role', 'credentials', 'bio', 'specialties', 'availabilityStatus', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(advocateId) && isAdmin();
+    }
+
+    // 3. PII-Isolated Private Advocate Profiles
+    match /advocatePrivateProfiles/{advocateId} {
+      allow get: if isVerifiedEmail() && isValidId(advocateId) && (isAdmin() || resource == null || existing().ownerUid == request.auth.uid);
+      allow list: if isVerifiedEmail() && (isBootstrapAdmin() || resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isVerifiedEmail() &&
+        isValidId(advocateId) &&
+        isValidAdvocatePrivateProfile(incoming(), advocateId) &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (incoming().ownerUid == request.auth.uid && ownsAdvocateSeat(advocateId))
+        );
+
+      allow update: if isVerifiedEmail() &&
+        isValidId(advocateId) &&
+        isValidAdvocatePrivateProfile(incoming(), advocateId) &&
+        incoming().advocateId == existing().advocateId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().ownerUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'lskPractisingCert', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isValidId(advocateId) && isAdmin();
+    }
+
+    // 4. Advocate Requests (Admin Oversight & Approval)
+    match /advocateRequests/{requestId} {
+      allow get: if isVerifiedEmail() && isValidId(requestId) && (isAdmin() || existing().ownerUid == request.auth.uid);
+      allow list: if isVerifiedEmail() && (isBootstrapAdmin() || resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isVerifiedEmail() &&
+        isValidId(requestId) &&
+        isValidAdvocateRequest(incoming(), requestId) &&
+        incoming().status == 'pending' &&
+        incoming().adminNote == '' &&
+        incoming().reviewedByEmail == '' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (incoming().ownerUid == request.auth.uid && ownsAdvocateSeat(incoming().advocateId))
+        );
+
+      allow update: if isVerifiedEmail() &&
+        isValidId(requestId) &&
+        isValidAdvocateRequest(incoming(), requestId) &&
+        incoming().requestId == existing().requestId &&
+        incoming().advocateId == existing().advocateId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          (
+            isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminNote', 'reviewedByEmail', 'updatedAt'])
+          ) ||
+          (
+            existing().ownerUid == request.auth.uid &&
+            existing().status == 'pending' &&
+            incoming().status == 'pending' &&
+            incoming().adminNote == existing().adminNote &&
+            incoming().reviewedByEmail == existing().reviewedByEmail &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['subject', 'details', 'proposedChangesSummary', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isVerifiedEmail() && isValidId(requestId) && (
+        isAdmin() || (existing().ownerUid == request.auth.uid && existing().status == 'pending')
+      );
+    }
+
+    // 5. Advocate Court Dates & Cause List
+    match /advocateCourtDates/{courtDateId} {
+      allow get: if isVerifiedEmail() && isValidId(courtDateId) && (isAdmin() || existing().ownerUid == request.auth.uid);
+      allow list: if isVerifiedEmail() && (isBootstrapAdmin() || resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isVerifiedEmail() &&
+        isValidId(courtDateId) &&
+        isValidCourtDate(incoming(), courtDateId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (incoming().ownerUid == request.auth.uid && ownsAdvocateSeat(incoming().advocateId))
+        );
+
+      allow update: if isVerifiedEmail() &&
+        isValidId(courtDateId) &&
+        isValidCourtDate(incoming(), courtDateId) &&
+        incoming().courtDateId == existing().courtDateId &&
+        incoming().advocateId == existing().advocateId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().ownerUid == request.auth.uid &&
+            !(existing().status in ['heard', 'settled']) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'matterReference', 'caseTitle', 'courtForum', 'courtRoom',
+              'hearingDate', 'hearingTime', 'hearingType', 'status', 'notes', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedEmail() && isValidId(courtDateId) && (
+        isAdmin() || (existing().ownerUid == request.auth.uid && !(existing().status in ['heard', 'settled']))
+      );
+    }
+
+    // 6. Advocate Activity Audit Log (Immutable to advocates; Admin Oversight)
+    match /advocateActivities/{activityId} {
+      allow get: if isVerifiedEmail() && isValidId(activityId) && (isAdmin() || existing().ownerUid == request.auth.uid);
+      allow list: if isVerifiedEmail() && (isBootstrapAdmin() || resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isVerifiedEmail() &&
+        isValidId(activityId) &&
+        isValidAdvocateActivity(incoming(), activityId) &&
+        incoming().createdAt == request.time &&
+        (
+          isAdmin() ||
+          (incoming().ownerUid == request.auth.uid && ownsAdvocateSeat(incoming().advocateId))
+        );
+
+      allow update, delete: if isValidId(activityId) && isAdmin();
+    }
+  }
+}

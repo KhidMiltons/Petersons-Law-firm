@@ -4,11 +4,12 @@ import {
   Download, ShieldCheck, AlertCircle, ArrowRight, KeyRound, Building2,
   Fingerprint, ScanFace, Check, RefreshCw, ShieldAlert, Eye, EyeOff,
   Smartphone, Mail, FileCheck, CreditCard, Landmark, ChevronRight,
-  UserCheck, Sparkles, Clock, ArrowUpRight, Send, HelpCircle, Laptop
+  UserCheck, Sparkles, Clock, ArrowUpRight, Send, HelpCircle, Laptop, History
 } from 'lucide-react';
 import { MOCK_CLIENT_MATTERS, ClientMatter, MatterDocument } from '../data/firmData';
 import { useLanguage } from '../context/LanguageContext';
 import { ClientDashboard } from './ClientDashboard';
+import { VersionHistorySidebar } from './VersionHistorySidebar';
 
 interface ClientVaultModalProps {
   isOpen: boolean;
@@ -112,6 +113,7 @@ export const ClientVaultModal: React.FC<ClientVaultModalProps> = ({ isOpen, onCl
   const [biometricStage, setBiometricStage] = useState<'idle' | 'scanning' | 'success' | 'error'>('idle');
   const [biometricFeedback, setBiometricFeedback] = useState<string>('');
   const [portalDocSearch, setPortalDocSearch] = useState('');
+  const [isVersionHistoryOpen, setIsVersionHistoryOpen] = useState(true);
 
   if (!isOpen) return null;
 
@@ -248,6 +250,8 @@ export const ClientVaultModal: React.FC<ClientVaultModalProps> = ({ isOpen, onCl
         matter={activeMatter}
         initialTab={dashboardInitialTab}
         onSelectMatter={(m) => setActiveMatter(m)}
+        isVersionHistoryOpen={isVersionHistoryOpen}
+        onToggleVersionHistory={() => setIsVersionHistoryOpen((prev) => !prev)}
         onLogout={() => {
           setIsAuthenticated(false);
           setDashboardInitialTab('status');
@@ -259,10 +263,14 @@ export const ClientVaultModal: React.FC<ClientVaultModalProps> = ({ isOpen, onCl
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-black/85 backdrop-blur-md overflow-y-auto">
-      <div className="relative w-full max-w-4xl bg-[#0A0E17] border border-[#C5A880]/40 rounded-2xl shadow-2xl overflow-hidden my-6 animate-fadeIn text-slate-200">
+      <div
+        className={`relative w-full ${
+          isVersionHistoryOpen ? 'max-w-6xl' : 'max-w-4xl'
+        } bg-[#0A0E17] border border-[#C5A880]/40 rounded-2xl shadow-2xl overflow-hidden my-4 flex flex-col max-h-[92vh] animate-fadeIn text-slate-200 transition-all duration-200`}
+      >
         
         {/* Institutional Top Header */}
-        <div className="p-5 sm:p-6 bg-gradient-to-r from-[#0F1626] via-[#121B2F] to-[#0F1626] border-b border-[#222E46] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="p-5 sm:p-6 bg-gradient-to-r from-[#0F1626] via-[#121B2F] to-[#0F1626] border-b border-[#222E46] flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
           <div className="flex items-center gap-3.5">
             <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-[#C5A880]/20 to-[#C5A880]/5 flex items-center justify-center text-[#E4C999] border border-[#C5A880]/40 shadow-inner">
               <Lock className="w-5 h-5 text-[#C5A880]" />
@@ -280,14 +288,29 @@ export const ClientVaultModal: React.FC<ClientVaultModalProps> = ({ isOpen, onCl
             </div>
           </div>
 
-          <div className="flex items-center gap-3 self-end sm:self-center">
-            <div className="hidden sm:flex items-center gap-1.5 px-3 py-1 bg-emerald-950/60 border border-emerald-500/30 rounded-lg text-emerald-300 text-[11px] font-mono">
+          <div className="flex items-center gap-2.5 self-end sm:self-center flex-wrap">
+            <button
+              type="button"
+              onClick={() => setIsVersionHistoryOpen((prev) => !prev)}
+              aria-expanded={isVersionHistoryOpen}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold transition-all cursor-pointer ${
+                isVersionHistoryOpen
+                  ? 'bg-[#C5A880] text-[#0A0E17] border-[#C5A880] shadow-md shadow-[#C5A880]/15'
+                  : 'bg-[#141E30] hover:bg-[#1B2840] text-[#E4C999] border-[#C5A880]/40'
+              }`}
+              title="Toggle Drafts & Legal Memos Version History sidebar"
+            >
+              <History className="w-3.5 h-3.5" />
+              <span>Version History</span>
+            </button>
+
+            <div className="hidden md:flex items-center gap-1.5 px-3 py-1 bg-emerald-950/60 border border-emerald-500/30 rounded-lg text-emerald-300 text-[11px] font-mono">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
               <span>TLS 1.3 / FIDO2 Hardware Vault</span>
             </div>
             <button
               onClick={onClose}
-              className="p-2 text-[#8C98AE] hover:text-white hover:bg-[#1A2436] rounded-xl transition-colors"
+              className="p-2 text-[#8C98AE] hover:text-white hover:bg-[#1A2436] rounded-xl transition-colors cursor-pointer"
               title={t('vault.close')}
             >
               <X className="w-5 h-5" />
@@ -296,7 +319,7 @@ export const ClientVaultModal: React.FC<ClientVaultModalProps> = ({ isOpen, onCl
         </div>
 
         {/* Subheader Banner */}
-        <div className="px-5 sm:px-6 py-2.5 bg-[#101726] border-b border-[#1E293E] flex items-center justify-between text-xs text-[#8C98AE]">
+        <div className="px-5 sm:px-6 py-2.5 bg-[#101726] border-b border-[#1E293E] flex items-center justify-between text-xs text-[#8C98AE] shrink-0">
           <span className="hidden md:inline">
             Direct Advocate-Client Access to Certified Case Pleadings, Evidence & Escrow Billing Statements
           </span>
@@ -308,8 +331,10 @@ export const ClientVaultModal: React.FC<ClientVaultModalProps> = ({ isOpen, onCl
           </span>
         </div>
 
+        {/* Main Content + Collapsible Version History Sidebar Split */}
+        <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
         {/* Portal Body */}
-        <div className="p-5 sm:p-7 space-y-6">
+        <div className="flex-1 overflow-y-auto p-5 sm:p-7 space-y-6">
 
           {/* Quick-Fill Registered Corporate Client Accounts */}
           <div className="space-y-2.5">
@@ -929,8 +954,16 @@ export const ClientVaultModal: React.FC<ClientVaultModalProps> = ({ isOpen, onCl
 
         </div>
 
+        {isVersionHistoryOpen && (
+          <VersionHistorySidebar
+            activeMatterReference={activeMatter.reference}
+            onClose={() => setIsVersionHistoryOpen(false)}
+          />
+        )}
+        </div>
+
         {/* Modal Footer */}
-        <div className="p-4 bg-[#0F1626] border-t border-[#1E293E] flex items-center justify-between text-xs text-[#8C98AE]">
+        <div className="p-4 bg-[#0F1626] border-t border-[#1E293E] flex items-center justify-between text-xs text-[#8C98AE] shrink-0">
           <div className="flex items-center gap-3">
             <span>{t('vault.privacy')}</span>
             <span>·</span>

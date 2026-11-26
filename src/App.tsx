@@ -21,6 +21,9 @@ import { ConsultationModal } from './components/ConsultationModal';
 import { ClientVaultModal } from './components/ClientVaultModal';
 import { SecureClientPortalModal } from './components/SecureClientPortalModal';
 import { SearchIndexModal } from './components/SearchIndexModal';
+import { LegalMemoDraftModal } from './components/LegalMemoDraftModal';
+import { AdvocatePortalModal } from './components/AdvocatePortalModal';
+import { FirebaseErrorBoundary } from './components/FirebaseErrorBoundary';
 import { BackToTopButton } from './components/BackToTopButton';
 
 export default function App() {
@@ -28,6 +31,10 @@ export default function App() {
   const [isVaultOpen, setIsVaultOpen] = useState(false);
   const [isClientPortalOpen, setIsClientPortalOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
+  const [isMemoDraftOpen, setIsMemoDraftOpen] = useState(false);
+  const [memoInitialTopic, setMemoInitialTopic] = useState<string>('');
+  const [isAdvocatePortalOpen, setIsAdvocatePortalOpen] = useState(false);
+  const [advocatePortalPreselect, setAdvocatePortalPreselect] = useState<string | undefined>(undefined);
 
   // Active section & journey breadcrumb tracking
   const [activeSection, setActiveSection] = useState<string>('hero');
@@ -160,6 +167,14 @@ export default function App() {
           });
         }}
         onOpenSearch={() => setIsSearchOpen(true)}
+        onOpenMemoDraft={() => {
+          setMemoInitialTopic('');
+          setIsMemoDraftOpen(true);
+        }}
+        onOpenAdvocatePortal={() => {
+          setAdvocatePortalPreselect(undefined);
+          setIsAdvocatePortalOpen(true);
+        }}
       />
 
       {/* Persistent Global Breadcrumb Navigation & Browsing Journey Tracker */}
@@ -208,6 +223,10 @@ export default function App() {
         {/* Roll of Advocates & Legal Partners */}
         <AdvocatesTeam
           onOpenConsultation={handleOpenConsultation}
+          onOpenAdvocatePortal={(advocateId) => {
+            setAdvocatePortalPreselect(advocateId);
+            setIsAdvocatePortalOpen(true);
+          }}
         />
 
         {/* Landmark Judicial Precedents & Milestone Transactions */}
@@ -233,6 +252,10 @@ export default function App() {
 
         {/* Kenya Law Review & Legal Insights Articles */}
         <LegalInsights
+          onOpenMemoDraft={(topic) => {
+            setMemoInitialTopic(topic || '');
+            setIsMemoDraftOpen(true);
+          }}
           onSelectArticle={(article) => {
             if (article) {
               setSubItem({
@@ -277,6 +300,14 @@ export default function App() {
       <Footer
         onOpenConsultation={() => handleOpenConsultation()}
         onOpenVault={() => setIsVaultOpen(true)}
+        onOpenMemoDraft={() => {
+          setMemoInitialTopic('');
+          setIsMemoDraftOpen(true);
+        }}
+        onOpenAdvocatePortal={() => {
+          setAdvocatePortalPreselect(undefined);
+          setIsAdvocatePortalOpen(true);
+        }}
       />
 
       {/* Privileged Attorney-Client Consultation & Intake Modal */}
@@ -327,6 +358,26 @@ export default function App() {
         }}
         onOpenVault={() => setIsVaultOpen(true)}
       />
+
+      {/* AI-Assisted Corporate Law Legal Memo Draft Modal */}
+      <LegalMemoDraftModal
+        isOpen={isMemoDraftOpen}
+        onClose={() => setIsMemoDraftOpen(false)}
+        initialTopic={memoInitialTopic}
+      />
+
+      {/* Advocate & Managing Partner Admin Portal Modal */}
+      <FirebaseErrorBoundary
+        onReset={() => {
+          setIsAdvocatePortalOpen(false);
+        }}
+      >
+        <AdvocatePortalModal
+          isOpen={isAdvocatePortalOpen}
+          onClose={() => setIsAdvocatePortalOpen(false)}
+          preselectAdvocateId={advocatePortalPreselect}
+        />
+      </FirebaseErrorBoundary>
 
       {/* Floating Back to Top Action Button (appears after scrolling past Hero) */}
       <BackToTopButton />

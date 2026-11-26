@@ -9,10 +9,29 @@ import {
   BookOpen,
   AlertCircle,
   RefreshCw,
-  ShieldCheck
+  ShieldCheck,
+  Sparkles,
+  Users
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { FIRM_DETAILS } from '../data/firmData';
+
+export interface CorporateDigestDevelopment {
+  topicArea: string;
+  headline: string;
+  statutoryReference: string;
+  summary: string;
+  practicalTakeaway: string;
+}
+
+export interface CorporateDigestResponse {
+  editionLabel: string;
+  executiveSummary: string;
+  developments: CorporateDigestDevelopment[];
+  topics: string[];
+  generatedAt: string;
+  model: string;
+}
 
 export interface BriefingTopic {
   id: string;
@@ -57,6 +76,35 @@ const STORAGE_KEY_EMAIL = 'paa_briefing_sub_email';
 const STORAGE_KEY_NAME = 'paa_briefing_sub_name';
 const STORAGE_KEY_REF = 'paa_briefing_sub_ref';
 const STORAGE_KEY_TOPICS = 'paa_briefing_sub_topics';
+const STORAGE_KEY_SUBSCRIBERS = 'newsletter_subscribers';
+
+function loadNewsletterSubscribers(): string[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY_SUBSCRIBERS);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item): item is string => typeof item === 'string' && item.includes('@'));
+  } catch {
+    return [];
+  }
+}
+
+function addNewsletterSubscriber(email: string): string[] {
+  const existing = loadNewsletterSubscribers();
+  const normalized = email.trim();
+  const alreadyPresent = existing.some(
+    (item) => item.toLowerCase() === normalized.toLowerCase()
+  );
+  const updated = alreadyPresent ? existing : [normalized, ...existing];
+  try {
+    window.localStorage.setItem(STORAGE_KEY_SUBSCRIBERS, JSON.stringify(updated));
+  } catch {
+    // Ignore storage quota errors
+  }
+  return updated;
+}
 
 export const LegalBriefingSubscription: React.FC = () => {
   const { language, t } = useLanguage();
@@ -74,9 +122,17 @@ export const LegalBriefingSubscription: React.FC = () => {
   const [subscribedName, setSubscribedName] = useState('');
   const [subscribedEmail, setSubscribedEmail] = useState('');
   const [subscriptionRef, setSubscriptionRef] = useState('');
+  const [subscribersList, setSubscribersList] = useState<string[]>(() =>
+    loadNewsletterSubscribers()
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  // Restore persisted newsletter subscription if user previously registered
+  const [geminiDigest, setGeminiDigest] = useState<CorporateDigestResponse | null>(null);
+  const [isGeneratingDigest, setIsGeneratingDigest] = useState(false);
+  const [digestError, setDigestError] = useState<string | null>(null);
+  const [isDigestOpen, setIsDigestOpen] = useState(false);
+
+  // Restore persisted newsletter subscription & ensure newsletter_subscribers stays synced
   useEffect(() => {
     try {
       const savedEmail = localStorage.getItem(STORAGE_KEY_EMAIL) || localStorage.getItem('paa_newsletter_email');
@@ -88,6 +144,8 @@ export const LegalBriefingSubscription: React.FC = () => {
         setSubscribedEmail(savedEmail);
         setSubscribedName(savedName);
         setSubscriptionRef(savedRef);
+        const synced = addNewsletterSubscriber(savedEmail);
+        setSubscribersList(synced);
         if (savedTopics) {
           const parsed = JSON.parse(savedTopics);
           if (Array.isArray(parsed) && parsed.length > 0) {
@@ -127,6 +185,43 @@ export const LegalBriefingSubscription: React.FC = () => {
     return null;
   };
 
+  const fetchCorporateDigest = async (targetEmail?: string) => {
+    setIsDigestOpen(true);
+    setDigestError(null);
+    setIsGeneratingDigest(true);
+
+    try {
+      const response = await fetch('/api/newsletter/corporate-digest', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          topics: selectedTopics,
+          subscriberEmail: targetEmail || subscribedEmail || '',
+          language,
+        }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        throw new Error(
+          payload?.error ||
+            (language === 'sw'
+              ? 'Imeshindwa kutayarisha muhtasari wa sheria za mashirika kupitia Gemini.'
+              : 'Failed to summarize corporate legal developments via Gemini API.')
+        );
+      }
+      setGeminiDigest(payload as CorporateDigestResponse);
+    } catch (err: any) {
+      setDigestError(
+        err?.message ||
+          (language === 'sw'
+            ? 'Hitilafu ya mawasiliano na Gemini API.'
+            : 'Unable to reach Gemini corporate digest service.')
+      );
+    } finally {
+      setIsGeneratingDigest(false);
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const validationError = validateEmail(email);
@@ -159,10 +254,15 @@ export const LegalBriefingSubscription: React.FC = () => {
         }
         localStorage.setItem(STORAGE_KEY_REF, generatedRef);
         localStorage.setItem(STORAGE_KEY_TOPICS, JSON.stringify(selectedTopics));
+        const updatedSubscribers = addNewsletterSubscriber(cleanEmail);
+        setSubscribersList(updatedSubscribers);
       } catch {
         // Ignore storage errors
       }
-    }, 600);
+
+      // Immediately generate a fresh Gemini Corporate Law Digest for the new subscriber
+      void fetchCorporateDigest(cleanEmail);
+    }, 400);
   };
 
   const handleResetSubscription = () => {
@@ -200,6 +300,15 @@ export const LegalBriefingSubscription: React.FC = () => {
       .map((topic) => topic.label)
       .join(', ');
 
+    const dynamicDevelopmentsBlock = geminiDigest
+      ? `\n--------------------------------------------------------------------------------\nGEMINI AI CORPORATE LEGAL DEVELOPMENTS DIGEST\nEDITION: ${geminiDigest.editionLabel}\nOVERVIEW: ${geminiDigest.executiveSummary}\n--------------------------------------------------------------------------------\n${geminiDigest.developments
+          .map(
+            (dev, idx) =>
+              `${idx + 1}. [${dev.topicArea}] ${dev.headline}\n   Citation: ${dev.statutoryReference}\n   Summary:  ${dev.summary}\n   Takeaway: ${dev.practicalTakeaway}`
+          )
+          .join('\n\n')}\n`
+      : '';
+
     const content = `================================================================================
 PETERSONS ANGWENYI & ASSOCIATES ADVOCATES
 UPPER HILL CHAMBERS, 8TH FLOOR, MARA ROAD, NAIROBI
@@ -212,7 +321,7 @@ SUBSCRIBED TOPICS:   ${topicLabels || 'Corporate Law & Landmark Judicial Precede
 DISPATCH DATE:       ${today}
 ADVOCATE ROLL:       ${FIRM_DETAILS.lskRoll}
 PRIVILEGE STATUS:    Section 134 Evidence Act (Cap 80) Privilege Enforced
-
+${dynamicDevelopmentsBlock}
 --------------------------------------------------------------------------------
 MONTHLY CORPORATE LAW UPDATES SUMMARY (NOVEMBER 2026)
 --------------------------------------------------------------------------------
@@ -335,39 +444,63 @@ CONTACT:             ${FIRM_DETAILS.email} | Tel: ${FIRM_DETAILS.phone}
               </div>
             </div>
 
-            {/* Metadata Strip & Synopsis Preview Toggle */}
+            {/* Metadata Strip, Subscribers Counter & Preview / Gemini Digest Toggles */}
             <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#E4DCCF] dark:border-[#1C263A]">
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#5C6A80] dark:text-[#718096] font-mono">
                 <span className="text-[#8C6D3B] dark:text-[#C5A880] font-semibold">
                   {language === 'sw' ? 'Toleo la Kila Mwezi' : 'Monthly Dispatch'}
                 </span>
                 <span aria-hidden="true">·</span>
-                <span>
-                  {language === 'sw' ? 'Usiri wa Sura ya 80 § 134' : 'Cap 80 § 134 Privileged'}
-                </span>
-                <span aria-hidden="true">·</span>
-                <span>
-                  {language === 'sw' ? 'Jiondoe Wakati Wowote' : 'Unsubscribe Anytime'}
+                <span className="inline-flex items-center gap-1" title="Saved in localStorage newsletter_subscribers">
+                  <Users className="w-3 h-3 text-[#8C6D3B] dark:text-[#C5A880]" />
+                  <span>
+                    {subscribersList.length}{' '}
+                    {language === 'sw'
+                      ? 'Wasajili'
+                      : subscribersList.length === 1
+                        ? 'Subscriber'
+                        : 'Subscribers'}
+                  </span>
                 </span>
               </div>
 
-              <button
-                type="button"
-                onClick={() => setIsPreviewOpen((prev) => !prev)}
-                aria-expanded={isPreviewOpen}
-                className="text-xs text-[#8C6D3B] dark:text-[#C5A880] hover:underline font-mono flex items-center gap-1 cursor-pointer transition-colors"
-              >
-                <span>
-                  {isPreviewOpen
-                    ? language === 'sw'
-                      ? 'Ficha Muhtasari'
-                      : 'Hide Issue Preview'
-                    : language === 'sw'
-                      ? 'Hakiki Toleo la XXVII'
-                      : 'Preview Vol. XXVII'}
-                </span>
-                <span className="text-[10px]">{isPreviewOpen ? '▲' : '▼'}</span>
-              </button>
+              <div className="flex items-center gap-3 flex-wrap">
+                <button
+                  type="button"
+                  onClick={() => fetchCorporateDigest()}
+                  disabled={isGeneratingDigest}
+                  className="inline-flex items-center gap-1 text-xs text-[#8C6D3B] dark:text-[#C5A880] hover:underline font-mono font-semibold cursor-pointer disabled:opacity-50"
+                >
+                  {isGeneratingDigest ? (
+                    <RefreshCw className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Sparkles className="w-3 h-3" />
+                  )}
+                  <span>
+                    {language === 'sw'
+                      ? 'Muhtasari wa Gemini AI'
+                      : 'Gemini Corporate Digest'}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setIsPreviewOpen((prev) => !prev)}
+                  aria-expanded={isPreviewOpen}
+                  className="text-xs text-[#5C6A80] dark:text-[#94A3B8] hover:text-[#8C6D3B] dark:hover:text-[#C5A880] hover:underline font-mono flex items-center gap-1 cursor-pointer transition-colors"
+                >
+                  <span>
+                    {isPreviewOpen
+                      ? language === 'sw'
+                        ? 'Ficha Muhtasari'
+                        : 'Hide Preview'
+                      : language === 'sw'
+                        ? 'Hakiki Toleo'
+                        : 'Issue Preview'}
+                  </span>
+                  <span className="text-[10px]">{isPreviewOpen ? '▲' : '▼'}</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -574,6 +707,28 @@ CONTACT:             ${FIRM_DETAILS.email} | Tel: ${FIRM_DETAILS.phone}
                 <div className="flex flex-wrap items-center gap-2 pt-1">
                   <button
                     type="button"
+                    onClick={() => fetchCorporateDigest(subscribedEmail)}
+                    disabled={isGeneratingDigest}
+                    className="py-2.5 px-3 bg-[#C5A880]/15 hover:bg-[#C5A880] text-[#8C6D3B] dark:text-[#DFBE82] hover:text-[#0A0E17] font-semibold rounded-lg border border-[#C5A880]/50 transition-all flex items-center justify-center gap-1.5 text-xs cursor-pointer whitespace-nowrap disabled:opacity-50"
+                  >
+                    {isGeneratingDigest ? (
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Sparkles className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {geminiDigest
+                        ? language === 'sw'
+                          ? 'Sasisha Muhtasari'
+                          : 'Refresh AI Digest'
+                        : language === 'sw'
+                          ? 'Pata Muhtasari wa Gemini'
+                          : 'Generate AI Digest'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={handlePrintBriefing}
                     className="flex-1 py-2.5 px-3 bg-[#F4EFE4] dark:bg-[#162235] hover:bg-[#C5A880] text-[#8C6D3B] dark:text-[#C5A880] hover:text-[#0A0E17] font-semibold rounded-lg border border-[#C5A880]/40 transition-all flex items-center justify-center gap-1.5 text-xs shadow-sm cursor-pointer whitespace-nowrap"
                     title={
@@ -611,6 +766,99 @@ CONTACT:             ${FIRM_DETAILS.email} | Tel: ${FIRM_DETAILS.phone}
             )}
           </div>
         </div>
+
+        {/* Gemini AI Periodic Corporate Legal Developments Digest Panel */}
+        {(isDigestOpen || isGeneratingDigest || geminiDigest || digestError) && (
+          <div className="relative z-10 mt-6 pt-5 border-t border-[#E4DCCF] dark:border-[#1C263A] space-y-3 animate-fadeIn">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Sparkles className="w-4 h-4 text-[#8C6B32] dark:text-[#C5A880]" />
+                <span className="text-xs font-mono uppercase tracking-wider text-[#8C6B32] dark:text-[#C5A880] font-semibold">
+                  {geminiDigest?.editionLabel ||
+                    (language === 'sw'
+                      ? 'Muhtasari wa Sheria za Mashirika (Gemini AI)'
+                      : 'Gemini Corporate Legal Developments Digest')}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => fetchCorporateDigest()}
+                  disabled={isGeneratingDigest}
+                  className="text-[11px] font-mono text-[#8C6B32] dark:text-[#C5A880] hover:underline inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                >
+                  <RefreshCw className={`w-3 h-3 ${isGeneratingDigest ? 'animate-spin' : ''}`} />
+                  <span>{language === 'sw' ? 'Tengeneza Upya' : 'Refresh'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsDigestOpen(false)}
+                  className="text-[11px] font-mono text-[#5C6A80] dark:text-[#8C98AE] hover:text-[#121A28] dark:hover:text-white cursor-pointer"
+                >
+                  {language === 'sw' ? 'Ficha' : 'Hide'}
+                </button>
+              </div>
+            </div>
+
+            {isGeneratingDigest && (
+              <div className="p-4 rounded-xl bg-white dark:bg-[#070B12] border border-[#E4DCCF] dark:border-[#1E2A40] flex items-center gap-3 text-xs text-[#4A576D] dark:text-[#93A1B8]">
+                <RefreshCw className="w-4 h-4 animate-spin text-[#8C6B32] dark:text-[#C5A880] shrink-0" />
+                <span>
+                  {language === 'sw'
+                    ? 'Gemini inachambua maendeleo ya hivi karibuni ya sheria za mashirika nchini Kenya na EAC...'
+                    : 'Gemini is summarizing relevant corporate legal developments across Kenya & EAC statutes...'}
+                </span>
+              </div>
+            )}
+
+            {digestError && !isGeneratingDigest && (
+              <div
+                role="alert"
+                className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-300 dark:border-rose-500/40 text-xs text-rose-700 dark:text-rose-300 flex items-start gap-2"
+              >
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{digestError}</span>
+              </div>
+            )}
+
+            {geminiDigest && !isGeneratingDigest && isDigestOpen && (
+              <div className="space-y-3">
+                <p className="text-xs text-[#324056] dark:text-[#BAC5D6] leading-relaxed p-3 rounded-xl bg-white/80 dark:bg-[#070B12] border border-[#E4DCCF] dark:border-[#1A2538]">
+                  {geminiDigest.executiveSummary}
+                </p>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {geminiDigest.developments.map((dev, idx) => (
+                    <div
+                      key={idx}
+                      className="p-3.5 rounded-xl bg-white dark:bg-[#070B12] border border-[#E4DCCF] dark:border-[#1A2538] space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[10px] font-mono">
+                        <span className="text-[#8C6B32] dark:text-[#C5A880] font-semibold uppercase truncate">
+                          {dev.topicArea}
+                        </span>
+                        <span className="text-[#5C6A80] dark:text-[#78869E] truncate">
+                          {dev.statutoryReference}
+                        </span>
+                      </div>
+                      <h5 className="text-xs font-semibold text-[#121A28] dark:text-white leading-snug">
+                        {dev.headline}
+                      </h5>
+                      <p className="text-[11px] text-[#4A576D] dark:text-[#93A1B8] leading-relaxed">
+                        {dev.summary}
+                      </p>
+                      <p className="text-[10px] font-mono text-emerald-700 dark:text-emerald-400 pt-1 border-t border-[#EFE8DA] dark:border-[#182234]">
+                        {language === 'sw' ? 'Hatua: ' : 'Action: '}
+                        {dev.practicalTakeaway}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Collapsible Current Issue Synopsis */}
         {isPreviewOpen && (

@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { FIRM_DETAILS } from '../data/firmData';
-import { ShieldCheck, Printer, Link2, Check, X } from 'lucide-react';
+import { ShieldCheck, Printer, Link2, Check, X, Scale, Briefcase } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { LegalBriefingSubscription } from './LegalBriefingSubscription';
 import { SocialShareWidget } from './SocialShareWidget';
@@ -9,9 +9,15 @@ import { LinkedInQRCodeCard } from './LinkedInQRCodeCard';
 interface FooterProps {
   onOpenConsultation: () => void;
   onOpenVault: () => void;
+  onOpenMemoDraft?: () => void;
+  onOpenAdvocatePortal?: () => void;
 }
 
-export const Footer: React.FC<FooterProps> = ({ onOpenVault }) => {
+export const Footer: React.FC<FooterProps> = ({
+  onOpenVault,
+  onOpenMemoDraft,
+  onOpenAdvocatePortal,
+}) => {
   const { language, t } = useLanguage();
   const [urlCopied, setUrlCopied] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -210,6 +216,22 @@ export const Footer: React.FC<FooterProps> = ({ onOpenVault }) => {
                   <span>{t('nav.secureFiles')}</span>
                 </button>
               </li>
+              {onOpenMemoDraft && (
+                <li>
+                  <button onClick={onOpenMemoDraft} className="text-[#8C6D3B] dark:text-[#C5A880] hover:text-[#121A28] dark:hover:text-[#DFBE82] transition-colors flex items-center gap-1.5 cursor-pointer">
+                    <Scale className="w-3.5 h-3.5" />
+                    <span>{language === 'sw' ? 'Rasimu ya Kumbukumbu' : 'Legal Memo Draft'}</span>
+                  </button>
+                </li>
+              )}
+              {onOpenAdvocatePortal && (
+                <li>
+                  <button onClick={onOpenAdvocatePortal} className="text-[#8C6D3B] dark:text-[#C5A880] hover:text-[#121A28] dark:hover:text-[#DFBE82] transition-colors flex items-center gap-1.5 cursor-pointer">
+                    <Briefcase className="w-3.5 h-3.5" />
+                    <span>{language === 'sw' ? 'Tovuti ya Mawakili & Admin' : 'Advocate & Admin Portal'}</span>
+                  </button>
+                </li>
+              )}
             </ul>
           </div>
 

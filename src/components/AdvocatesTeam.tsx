@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { ADVOCATES, Advocate } from '../data/firmData';
-import { Mail, ArrowRight, X, Camera, RotateCcw, CheckCircle2 } from 'lucide-react';
+import { Mail, ArrowRight, X, Camera, RotateCcw, CheckCircle2, Briefcase, Edit3 } from 'lucide-react';
+import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { db, type AdvocatePublicProfileDoc, type AvailabilityStatus } from '../firebase';
 import { useLanguage } from '../context/LanguageContext';
 import { ProfilePhotoCaptureModal } from './ProfilePhotoCaptureModal';
 
@@ -8,7 +10,12 @@ const ADVOCATE_PHOTOS_STORAGE_KEY = 'paa_advocate_headshots_v1';
 
 interface AdvocatesTeamProps {
   onOpenConsultation: (practice?: string, estimate?: string, advocate?: string) => void;
+  onOpenAdvocatePortal?: (advocateId?: string) => void;
 }
+
+type MergedAdvocate = Advocate & {
+  availabilityStatus?: AvailabilityStatus;
+};
 
 function getInitials(name: string): string {
   return name
@@ -39,15 +46,82 @@ function loadSavedHeadshots(): Record<string, string> {
   }
 }
 
-export const AdvocatesTeam: React.FC<AdvocatesTeamProps> = ({ onOpenConsultation }) => {
+export const AdvocatesTeam: React.FC<AdvocatesTeamProps> = ({
+  onOpenConsultation,
+  onOpenAdvocatePortal,
+}) => {
   const { language, t } = useLanguage();
-  const [activeAdvocate, setActiveAdvocate] = useState<Advocate | null>(null);
-  const [capturingAdvocate, setCapturingAdvocate] = useState<Advocate | null>(null);
+  const [activeAdvocate, setActiveAdvocate] = useState<MergedAdvocate | null>(null);
+  const [capturingAdvocate, setCapturingAdvocate] = useState<MergedAdvocate | null>(null);
   const [customPhotos, setCustomPhotos] = useState<Record<string, string>>(() =>
     loadSavedHeadshots()
   );
   const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [savedNoticeId, setSavedNoticeId] = useState<string | null>(null);
+  const [liveProfiles, setLiveProfiles] = useState<Record<string, AdvocatePublicProfileDoc>>({});
+
+  useEffect(() => {
+    const q = query(
+      collection(db, 'advocatePublicProfiles'),
+      where('isPublicDirectory', '==', true)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const next: Record<string, AdvocatePublicProfileDoc> = {};
+        snap.forEach((d) => {
+          const data = d.data() as AdvocatePublicProfileDoc;
+          next[data.advocateId] = data;
+        });
+        setLiveProfiles(next);
+      },
+      (err) => {
+        console.error('Public advocate directory sync error:', err);
+      }
+    );
+    return () => unsub();
+  }, []);
+
+  const mergedAdvocates: MergedAdvocate[] = useMemo(() => {
+    const baseIds = new Set(ADVOCATES.map((a) => a.id));
+    const mergedBase: MergedAdvocate[] = ADVOCATES.map((adv) => {
+      const live = liveProfiles[adv.id];
+      if (!live) return adv;
+      return {
+        ...adv,
+        name: live.name || adv.name,
+        title: live.title || adv.title,
+        role: live.role || adv.role,
+        credentials: live.credentials || adv.credentials,
+        bio: live.bio || adv.bio,
+        specialties:
+          Array.isArray(live.specialties) && live.specialties.length > 0
+            ? live.specialties
+            : adv.specialties,
+        rollNumber: live.rollNumber || adv.rollNumber,
+        availabilityStatus: live.availabilityStatus,
+      };
+    });
+
+    const extraLive: MergedAdvocate[] = Object.values(liveProfiles)
+      .filter((p) => !baseIds.has(p.advocateId))
+      .map((p) => ({
+        id: p.advocateId,
+        name: p.name,
+        title: p.title,
+        role: p.role,
+        credentials: p.credentials,
+        admissions: ['Roll of Advocates, High Court of Kenya'],
+        bio: p.bio,
+        specialties: p.specialties,
+        email: 'counsel@paalawkenya.com',
+        phone: '+254 (0) 20 271 8840',
+        rollNumber: p.rollNumber,
+        availabilityStatus: p.availabilityStatus,
+      }));
+
+    return [...mergedBase, ...extraLive];
+  }, [liveProfiles]);
 
   useEffect(() => {
     if (!savedNoticeId) return;
@@ -93,21 +167,36 @@ export const AdvocatesTeam: React.FC<AdvocatesTeamProps> = ({ onOpenConsultation
       <div className="max-w-7xl mx-auto px-6 lg:px-8">
 
         {/* Section Header */}
-        <div className="max-w-3xl mb-16">
-          <div className="flex items-center gap-2 text-xs uppercase tracking-widest text-[#8C6B32] dark:text-[#C5A880] mb-3 font-semibold">
-            <span>{t('advocates.kicker')}</span>
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-16">
+          <div className="max-w-3xl">
+            <div className="flex items-center gap-2 text-xs uppercase tracking-widest text-[#8C6B32] dark:text-[#C5A880] mb-3 font-semibold">
+              <span>{t('advocates.kicker')}</span>
+            </div>
+            <h2 className="text-3xl lg:text-4xl font-cinzel text-[#121A28] dark:text-white tracking-tight">
+              {t('advocates.title')}
+            </h2>
+            <p className="mt-4 text-[#4A576D] dark:text-[#9BA5B7] leading-relaxed">
+              {t('advocates.subtitle')}
+            </p>
           </div>
-          <h2 className="text-3xl lg:text-4xl font-cinzel text-[#121A28] dark:text-white tracking-tight">
-            {t('advocates.title')}
-          </h2>
-          <p className="mt-4 text-[#4A576D] dark:text-[#9BA5B7] leading-relaxed">
-            {t('advocates.subtitle')}
-          </p>
+
+          {onOpenAdvocatePortal && (
+            <button
+              type="button"
+              onClick={() => onOpenAdvocatePortal()}
+              className="self-start md:self-auto inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#121A28] dark:bg-[#141D2F] hover:bg-[#C5A880] text-[#DFBE82] hover:text-[#0A0E17] border border-[#C5A880]/50 text-xs font-semibold uppercase tracking-wider transition-all shadow-sm shrink-0 cursor-pointer"
+            >
+              <Briefcase className="w-4 h-4" />
+              <span>
+                {language === 'sw' ? 'Tovuti ya Mawakili & Admin' : 'Advocate & Admin Portal'}
+              </span>
+            </button>
+          )}
         </div>
 
         {/* Team Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {ADVOCATES.map((advocate) => {
+          {mergedAdvocates.map((advocate) => {
             const portraitUrl = getPortraitUrl(advocate);
             const hasCustomPhoto = Boolean(customPhotos[advocate.id]);
             const justSaved = savedNoticeId === advocate.id;
@@ -119,11 +208,18 @@ export const AdvocatesTeam: React.FC<AdvocatesTeamProps> = ({ onOpenConsultation
               >
                 <div>
                   {/* Roll Number & Rank Kicker */}
-                  <div className="flex items-center justify-between text-xs font-mono text-[#8C6B32] dark:text-[#C5A880] mb-4">
+                  <div className="flex items-center justify-between text-xs font-mono text-[#8C6B32] dark:text-[#C5A880] mb-4 gap-2">
                     <span>{advocate.rollNumber}</span>
-                    <span className="text-[#5C6A80] dark:text-[#6F7A8F] truncate max-w-[180px]">
-                      {advocate.title.split('&')[0].trim()}
-                    </span>
+                    <div className="flex items-center gap-2 min-w-0">
+                      {advocate.availabilityStatus && (
+                        <span className="px-2 py-0.5 rounded bg-[#C5A880]/15 text-[10px] font-sans font-semibold whitespace-nowrap">
+                          {advocate.availabilityStatus}
+                        </span>
+                      )}
+                      <span className="text-[#5C6A80] dark:text-[#6F7A8F] truncate max-w-[140px]">
+                        {advocate.title.split('&')[0].trim()}
+                      </span>
+                    </div>
                   </div>
 
                   {/* Headshot Portrait + Take Profile Photo Trigger */}
@@ -227,13 +323,26 @@ export const AdvocatesTeam: React.FC<AdvocatesTeamProps> = ({ onOpenConsultation
                 </div>
 
                 <div className="mt-6 pt-4 border-t border-[#EFE8DA] dark:border-[#1C2436] flex items-center justify-between gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setActiveAdvocate(advocate)}
-                    className="text-xs text-[#5C6A80] dark:text-[#8C98AE] hover:text-[#121A28] dark:hover:text-white transition-colors cursor-pointer"
-                  >
-                    {t('advocates.viewBio')}
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setActiveAdvocate(advocate)}
+                      className="text-xs text-[#5C6A80] dark:text-[#8C98AE] hover:text-[#121A28] dark:hover:text-white transition-colors cursor-pointer"
+                    >
+                      {t('advocates.viewBio')}
+                    </button>
+                    {onOpenAdvocatePortal && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenAdvocatePortal(advocate.id)}
+                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8C6B32] dark:text-[#C5A880] hover:underline cursor-pointer"
+                        title="Open Advocate Portal"
+                      >
+                        <Edit3 className="w-3 h-3" />
+                        <span>Portal</span>
+                      </button>
+                    )}
+                  </div>
                   <button
                     type="button"
                     onClick={() => onOpenConsultation(undefined, undefined, advocate.name)}

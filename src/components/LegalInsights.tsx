@@ -13,6 +13,11 @@ import {
   BookOpen,
   History,
   Trash2,
+  Volume2,
+  Pause,
+  Play,
+  Square,
+  Scale,
 } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 import { useReadingProgress } from '../context/ReadingProgressContext';
@@ -41,6 +46,7 @@ import {
 
 interface LegalInsightsProps {
   onSelectArticle?: (article: LegalArticle | null) => void;
+  onOpenMemoDraft?: (initialTopic?: string) => void;
 }
 
 interface RecentReadEntry {
@@ -101,7 +107,10 @@ function formatRecentReadTimestamp(iso: string, language: 'en' | 'sw'): string {
   });
 }
 
-export const LegalInsights: React.FC<LegalInsightsProps> = ({ onSelectArticle }) => {
+export const LegalInsights: React.FC<LegalInsightsProps> = ({
+  onSelectArticle,
+  onOpenMemoDraft,
+}) => {
   const { language, t } = useLanguage();
   const { setLongFormProgress, clearLongFormProgress } = useReadingProgress();
   const [activeArticle, setActiveArticle] = useState<LegalArticle | null>(null);
@@ -123,6 +132,10 @@ export const LegalInsights: React.FC<LegalInsightsProps> = ({ onSelectArticle })
   const [recentReads, setRecentReads] = useState<RecentReadEntry[]>(() =>
     loadRecentReadsFromStorage()
   );
+  const [speakingArticleId, setSpeakingArticleId] = useState<string | null>(null);
+  const [ttsStatus, setTtsStatus] = useState<'idle' | 'speaking' | 'paused'>('idle');
+  const [ttsRate, setTtsRate] = useState<number>(1);
+  const [ttsError, setTtsError] = useState<string | null>(null);
   const sectionRef = useRef<HTMLElement>(null);
   const feedbackTimerRef = useRef<number | null>(null);
 
@@ -215,6 +228,9 @@ export const LegalInsights: React.FC<LegalInsightsProps> = ({ onSelectArticle })
       window.removeEventListener('storage', handleStorageSync);
       if (feedbackTimerRef.current) {
         window.clearTimeout(feedbackTimerRef.current);
+      }
+      if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+        window.speechSynthesis.cancel();
       }
     };
   }, []);
@@ -321,7 +337,86 @@ export const LegalInsights: React.FC<LegalInsightsProps> = ({ onSelectArticle })
     saveRecentReadsToStorage([]);
   };
 
+  const stopSummarySpeech = () => {
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
+    setSpeakingArticleId(null);
+    setTtsStatus('idle');
+  };
+
+  const speakArticleSummary = (article: LegalArticle, customRate?: number) => {
+    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+      setTtsError(
+        language === 'sw'
+          ? 'Kivinjari hiki hakitumii sauti ya SpeechSynthesis.'
+          : 'Text-to-Speech is not supported in this browser.'
+      );
+      return;
+    }
+
+    setTtsError(null);
+    const synth = window.speechSynthesis;
+
+    // Toggle pause / resume if already playing this article at same rate
+    if (speakingArticleId === article.id && customRate === undefined) {
+      if (ttsStatus === 'speaking') {
+        synth.pause();
+        setTtsStatus('paused');
+        return;
+      }
+      if (ttsStatus === 'paused') {
+        synth.resume();
+        setTtsStatus('speaking');
+        return;
+      }
+    }
+
+    synth.cancel();
+
+    const narrationText =
+      language === 'sw'
+        ? `${article.category}. ${article.title}. Muhtasari: ${article.synopsis}`
+        : `${article.category}. ${article.title}. Summary: ${article.synopsis}`;
+
+    const utterance = new SpeechSynthesisUtterance(narrationText);
+    const desiredLangPrefix = language === 'sw' ? 'sw' : 'en';
+    const voices = synth.getVoices();
+    const matchedVoice =
+      voices.find((v) => v.lang.toLowerCase().startsWith(desiredLangPrefix)) ||
+      voices.find((v) => v.lang.toLowerCase().startsWith('en'));
+    if (matchedVoice) {
+      utterance.voice = matchedVoice;
+    }
+    utterance.lang = language === 'sw' ? 'sw-KE' : 'en-GB';
+    utterance.rate = customRate ?? ttsRate;
+
+    utterance.onstart = () => {
+      setSpeakingArticleId(article.id);
+      setTtsStatus('speaking');
+    };
+    utterance.onpause = () => {
+      setTtsStatus('paused');
+    };
+    utterance.onresume = () => {
+      setTtsStatus('speaking');
+    };
+    utterance.onend = () => {
+      setSpeakingArticleId((prev) => (prev === article.id ? null : prev));
+      setTtsStatus('idle');
+    };
+    utterance.onerror = () => {
+      setSpeakingArticleId((prev) => (prev === article.id ? null : prev));
+      setTtsStatus('idle');
+    };
+
+    setSpeakingArticleId(article.id);
+    setTtsStatus('speaking');
+    synth.speak(utterance);
+  };
+
   const handleCloseArticle = () => {
+    stopSummarySpeech();
     setActiveArticle(null);
     clearLongFormProgress();
     setModalScrollPct(0);
@@ -451,6 +546,17 @@ export const LegalInsights: React.FC<LegalInsightsProps> = ({ onSelectArticle })
               </span>
             </button>
 
+            {onOpenMemoDraft && (
+              <button
+                type="button"
+                onClick={() => onOpenMemoDraft()}
+                className="flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-[#C5A880] to-[#DFBE82] hover:brightness-105 text-[#0A0E17] text-xs font-bold rounded-xl transition-all shadow-sm cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Scale className="w-4 h-4" />
+                <span>{language === 'sw' ? 'Rasimu ya Kumbukumbu' : 'Legal Memo Draft'}</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handlePrintSummaryCompendium}
@@ -462,6 +568,22 @@ export const LegalInsights: React.FC<LegalInsightsProps> = ({ onSelectArticle })
             </button>
           </div>
         </div>
+
+        {ttsError && (
+          <div
+            role="alert"
+            className="mb-6 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-500/40 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2"
+          >
+            <span>{ttsError}</span>
+            <button
+              type="button"
+              onClick={() => setTtsError(null)}
+              className="text-xs font-mono underline cursor-pointer"
+            >
+              {language === 'sw' ? 'Funga' : 'Dismiss'}
+            </button>
+          </div>
+        )}
 
         {/* Local Search & Topic Filter Toolbar */}
         <div className="mb-10 flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-6 border-b border-[#E4DCCF] dark:border-[#1C263A]">
@@ -779,16 +901,71 @@ export const LegalInsights: React.FC<LegalInsightsProps> = ({ onSelectArticle })
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
 
-                  {/* Dedicated Print Summary Button */}
-                  <button
-                    type="button"
-                    onClick={() => handlePrintSummary(article)}
-                    title="Print Summary using #printable-document print styles"
-                    className="flex items-center gap-1.5 px-3 py-1.5 bg-[#F5EFE4] dark:bg-[#141D2C] hover:bg-[#C5A880] hover:text-[#0A0E17] text-[#8C6B32] dark:text-[#E4C999] text-xs font-medium rounded-lg border border-[#C5A880]/40 dark:border-[#C5A880]/30 hover:border-[#C5A880] transition-all shadow-sm group cursor-pointer"
-                  >
-                    <Printer className="w-3.5 h-3.5 text-[#8C6B32] dark:text-[#C5A880] group-hover:text-[#0A0E17] transition-colors" />
-                    <span>Print Summary</span>
-                  </button>
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {/* SpeechSynthesis Text-to-Speech Summary Player */}
+                    {speakingArticleId === article.id ? (
+                      <div className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[#C5A880]/15 border border-[#C5A880] text-[11px] font-medium text-[#8C6B32] dark:text-[#DFBE82]">
+                        <button
+                          type="button"
+                          onClick={() => speakArticleSummary(article)}
+                          aria-label={
+                            ttsStatus === 'paused'
+                              ? `Resume audio summary for ${article.title}`
+                              : `Pause audio summary for ${article.title}`
+                          }
+                          className="inline-flex items-center gap-1 cursor-pointer hover:text-[#121A28] dark:hover:text-white"
+                        >
+                          {ttsStatus === 'paused' ? (
+                            <Play className="w-3 h-3" />
+                          ) : (
+                            <Pause className="w-3 h-3 animate-pulse" />
+                          )}
+                          <span>
+                            {ttsStatus === 'paused'
+                              ? language === 'sw'
+                                ? 'Endelea'
+                                : 'Resume'
+                              : language === 'sw'
+                                ? 'Inasoma'
+                                : 'Pause'}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={stopSummarySpeech}
+                          aria-label={`Stop audio summary for ${article.title}`}
+                          className="p-0.5 rounded hover:bg-rose-500/20 hover:text-rose-500 cursor-pointer"
+                        >
+                          <Square className="w-3 h-3 fill-current" />
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => speakArticleSummary(article)}
+                        title={
+                          language === 'sw'
+                            ? 'Sikiliza muhtasari wa makala haya (Text-to-Speech)'
+                            : 'Listen to article summary (SpeechSynthesis)'
+                        }
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-[#FAF8F5] dark:bg-[#121B2B] hover:bg-[#EAE2D2] dark:hover:bg-[#19263C] text-[#5C6A80] dark:text-[#A6B4CD] hover:text-[#8C6B32] dark:hover:text-[#DFBE82] text-[11px] font-medium rounded-lg border border-[#E4DCCF] dark:border-[#223048] hover:border-[#C5A880]/50 transition-all cursor-pointer"
+                      >
+                        <Volume2 className="w-3.5 h-3.5 text-[#8C6B32] dark:text-[#C5A880]" />
+                        <span>{language === 'sw' ? 'Sikiliza' : 'Listen'}</span>
+                      </button>
+                    )}
+
+                    {/* Dedicated Print Summary Button */}
+                    <button
+                      type="button"
+                      onClick={() => handlePrintSummary(article)}
+                      title="Print Summary using #printable-document print styles"
+                      className="flex items-center gap-1.5 px-2.5 py-1.5 bg-[#F5EFE4] dark:bg-[#141D2C] hover:bg-[#C5A880] hover:text-[#0A0E17] text-[#8C6B32] dark:text-[#E4C999] text-[11px] font-medium rounded-lg border border-[#C5A880]/40 dark:border-[#C5A880]/30 hover:border-[#C5A880] transition-all shadow-sm group cursor-pointer"
+                    >
+                      <Printer className="w-3.5 h-3.5 text-[#8C6B32] dark:text-[#C5A880] group-hover:text-[#0A0E17] transition-colors" />
+                      <span>Print Summary</span>
+                    </button>
+                  </div>
                 </div>
               </article>
             );
@@ -1058,6 +1235,88 @@ export const LegalInsights: React.FC<LegalInsightsProps> = ({ onSelectArticle })
                           ? `${Math.round(modalScrollPct)}% · takriban dak ${remainingMins} zimebaki`
                           : `${Math.round(modalScrollPct)}% read · ~${remainingMins} min left`}
                     </span>
+                  </div>
+
+                  {/* Audio Summary Controls (SpeechSynthesis API) */}
+                  <div className="p-3 rounded-xl bg-[#FAF8F5] dark:bg-[#101827] border border-[#E4DCCF] dark:border-[#1E2A40] flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex items-center gap-2 text-xs">
+                      <Volume2 className="w-4 h-4 text-[#8C6B32] dark:text-[#C5A880] shrink-0" />
+                      <span className="font-semibold text-[#121A28] dark:text-white">
+                        {language === 'sw' ? 'Sauti ya Muhtasari:' : 'Audio Summary:'}
+                      </span>
+                      <span className="text-[11px] text-[#5C6A80] dark:text-[#8C98AE] hidden sm:inline">
+                        {speakingArticleId === activeArticle.id
+                          ? ttsStatus === 'paused'
+                            ? language === 'sw'
+                              ? 'Imesitishwa kwa muda'
+                              : 'Paused'
+                            : language === 'sw'
+                              ? 'Inasoma muhtasari...'
+                              : 'Speaking article summary...'
+                          : language === 'sw'
+                            ? 'Sikiliza muhtasari kwa sauti'
+                            : 'Listen to the executive synopsis'}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <div className="inline-flex items-center rounded-lg border border-[#DFD4C1] dark:border-[#24324A] overflow-hidden text-[10px] font-mono">
+                        {[0.9, 1, 1.15].map((rateVal) => (
+                          <button
+                            key={rateVal}
+                            type="button"
+                            onClick={() => {
+                              setTtsRate(rateVal);
+                              if (speakingArticleId === activeArticle.id) {
+                                speakArticleSummary(activeArticle, rateVal);
+                              }
+                            }}
+                            className={`px-2 py-1 cursor-pointer transition-colors ${
+                              ttsRate === rateVal
+                                ? 'bg-[#C5A880] text-[#0A0E17] font-bold'
+                                : 'bg-white dark:bg-[#141E2F] text-[#5C6A80] dark:text-[#8C98AE] hover:text-[#121A28] dark:hover:text-white'
+                            }`}
+                          >
+                            {rateVal}x
+                          </button>
+                        ))}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => speakArticleSummary(activeArticle)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#C5A880] hover:brightness-105 text-[#0A0E17] text-xs font-bold transition-all cursor-pointer"
+                      >
+                        {speakingArticleId === activeArticle.id && ttsStatus === 'speaking' ? (
+                          <>
+                            <Pause className="w-3.5 h-3.5" />
+                            <span>{language === 'sw' ? 'Simamisha Muda' : 'Pause'}</span>
+                          </>
+                        ) : speakingArticleId === activeArticle.id && ttsStatus === 'paused' ? (
+                          <>
+                            <Play className="w-3.5 h-3.5" />
+                            <span>{language === 'sw' ? 'Endelea' : 'Resume'}</span>
+                          </>
+                        ) : (
+                          <>
+                            <Volume2 className="w-3.5 h-3.5" />
+                            <span>{language === 'sw' ? 'Sikiliza Muhtasari' : 'Listen Summary'}</span>
+                          </>
+                        )}
+                      </button>
+
+                      {speakingArticleId === activeArticle.id && (
+                        <button
+                          type="button"
+                          onClick={stopSummarySpeech}
+                          aria-label="Stop reading article summary"
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/40 text-rose-600 dark:text-rose-400 text-xs font-semibold cursor-pointer"
+                        >
+                          <Square className="w-3 h-3 fill-current" />
+                          <span>{language === 'sw' ? 'Acha' : 'Stop'}</span>
+                        </button>
+                      )}
+                    </div>
                   </div>
 
                   {modalGlossaryTerms.length > 0 && glossaryEnabled && (
