@@ -19,6 +19,9 @@ import {
   Lock,
   AlertCircle,
   Sparkles,
+  BarChart3,
+  FolderKanban,
+  CalendarDays,
 } from 'lucide-react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import {
@@ -46,19 +49,30 @@ import {
   isBootstrapAdminUser,
   sanitizeDocumentId,
   generateRecordId,
+  DOCUMENT_STAGES,
+  DOCUMENT_STAGE_PROGRESS,
   type AvailabilityStatus,
   type AdvocateRequestType,
   type AdvocateRequestStatus,
+  type CaseUrgency,
   type CourtHearingType,
   type CourtDateStatus,
   type AdvocateActivityCategory,
+  type DocumentCategory,
+  type DocumentLifecycleStage,
   type AdvocatePublicProfileDoc,
   type AdvocatePrivateProfileDoc,
   type AdvocateRequestDoc,
   type AdvocateCourtDateDoc,
   type AdvocateActivityDoc,
+  type AdvocateDocumentDoc,
 } from '../firebase';
 import { useLanguage } from '../context/LanguageContext';
+import {
+  AdminAnalyticsDashboard,
+  inferCourtDateUrgency,
+  type AdminDashboardSection,
+} from './AdminAnalyticsDashboard';
 
 interface AdvocatePortalModalProps {
   isOpen: boolean;
@@ -68,8 +82,13 @@ interface AdvocatePortalModalProps {
 }
 
 type PortalViewMode = 'advocate' | 'admin';
-type AdvocateTab = 'profile' | 'requests' | 'court-dates' | 'activities';
-type AdminTab = 'requests' | 'court-dates' | 'activities' | 'directory';
+type AdvocateTab = 'profile' | 'documents' | 'requests' | 'court-dates' | 'activities';
+type AdminTab =
+  | AdminDashboardSection
+  | 'requests'
+  | 'court-dates'
+  | 'activities'
+  | 'directory';
 
 const AVAILABILITY_OPTIONS: AvailabilityStatus[] = [
   'In Chambers',
@@ -92,6 +111,7 @@ const HEARING_TYPE_OPTIONS: CourtHearingType[] = [
   'Ruling',
   'Arbitration',
   'Case Management',
+  'Filing Deadline',
 ];
 
 const COURT_STATUS_OPTIONS: CourtDateStatus[] = [
@@ -101,12 +121,32 @@ const COURT_STATUS_OPTIONS: CourtDateStatus[] = [
   'settled',
 ];
 
+const URGENCY_BADGE_MAP: Record<CaseUrgency, { label: string; className: string }> = {
+  critical: {
+    label: 'Critical',
+    className: 'bg-rose-600/12 text-rose-700 dark:text-rose-300 border-rose-500/45',
+  },
+  high: {
+    label: 'High',
+    className: 'bg-amber-500/12 text-amber-800 dark:text-amber-300 border-amber-500/45',
+  },
+  medium: {
+    label: 'Medium',
+    className: 'bg-sky-500/12 text-sky-800 dark:text-sky-300 border-sky-500/45',
+  },
+  low: {
+    label: 'Low',
+    className: 'bg-emerald-500/12 text-emerald-800 dark:text-emerald-300 border-emerald-500/45',
+  },
+};
+
 const ACTIVITY_CATEGORY_LABELS: Record<AdvocateActivityCategory, string> = {
   profile_edit: 'Profile Update',
   court_appearance: 'Court Date / Appearance',
   request_submitted: 'Chambers Request',
   pleading_filed: 'Pleading / Submission Filed',
   client_conference: 'Client Conference',
+  document_update: 'Document Lifecycle Update',
 };
 
 function formatTimestamp(ts?: Timestamp | null): string {
@@ -154,7 +194,7 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
   // Navigation & View state
   const [viewMode, setViewMode] = useState<PortalViewMode>(initialMode);
   const [advocateTab, setAdvocateTab] = useState<AdvocateTab>('profile');
-  const [adminTab, setAdminTab] = useState<AdminTab>('requests');
+  const [adminTab, setAdminTab] = useState<AdminTab>('analytics');
 
   // Firestore Collections State
   const [publicProfiles, setPublicProfiles] = useState<AdvocatePublicProfileDoc[]>([]);
@@ -162,6 +202,7 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
   const [requests, setRequests] = useState<AdvocateRequestDoc[]>([]);
   const [courtDates, setCourtDates] = useState<AdvocateCourtDateDoc[]>([]);
   const [activities, setActivities] = useState<AdvocateActivityDoc[]>([]);
+  const [documents, setDocuments] = useState<AdvocateDocumentDoc[]>([]);
   const [selectedAdvocateId, setSelectedAdvocateId] = useState<string>(
     preselectAdvocateId || ''
   );
@@ -214,7 +255,20 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
   });
   const [cdTime, setCdTime] = useState('09:00 EAT');
   const [cdType, setCdType] = useState<CourtHearingType>('Hearing');
+  const [cdUrgency, setCdUrgency] = useState<CaseUrgency>('high');
   const [cdNotes, setCdNotes] = useState('');
+
+  // Advocate Document Lifecycle Form State
+  const [advDocMatterRef, setAdvDocMatterRef] = useState('');
+  const [advDocTitle, setAdvDocTitle] = useState('');
+  const [advDocType, setAdvDocType] = useState<DocumentCategory>('Legal Brief');
+  const [advDocStage, setAdvDocStage] = useState<DocumentLifecycleStage>('Drafting');
+  const [advDocUrgency, setAdvDocUrgency] = useState<CaseUrgency>('high');
+  const [advDocDueDate, setAdvDocDueDate] = useState(() => {
+    const d = new Date(Date.now() + 5 * 24 * 60 * 60 * 1000);
+    return d.toISOString().slice(0, 10);
+  });
+  const [advDocNotes, setAdvDocNotes] = useState('');
 
   // Manual Activity Form State
   const [actCategory, setActCategory] = useState<AdvocateActivityCategory>('pleading_filed');
@@ -317,6 +371,7 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
       setRequests([]);
       setCourtDates([]);
       setActivities([]);
+      setDocuments([]);
       return;
     }
 
@@ -337,6 +392,10 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
     const actQ = canListAll
       ? collection(db, 'advocateActivities')
       : query(collection(db, 'advocateActivities'), where('ownerUid', '==', user.uid));
+
+    const docQ = canListAll
+      ? collection(db, 'advocateDocuments')
+      : query(collection(db, 'advocateDocuments'), where('ownerUid', '==', user.uid));
 
     const unsubPriv = onSnapshot(
       privQ,
@@ -386,11 +445,24 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
       }
     );
 
+    const unsubDoc = onSnapshot(
+      docQ,
+      (snap) => setDocuments(snap.docs.map((d) => d.data() as AdvocateDocumentDoc)),
+      (err) => {
+        try {
+          handleFirestoreError(err, OperationType.LIST, 'advocateDocuments');
+        } catch (wrapped) {
+          setFatalError(wrapped as Error);
+        }
+      }
+    );
+
     return () => {
       unsubPriv();
       unsubReq();
       unsubCd();
       unsubAct();
+      unsubDoc();
     };
   }, [isOpen, user]);
 
@@ -477,6 +549,10 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
     });
   }, [activities]);
 
+  const sortedDocuments = useMemo(() => {
+    return [...documents].sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  }, [documents]);
+
   // Advocate-scoped views
   const myRequests = useMemo(() => {
     if (!user) return [];
@@ -493,6 +569,11 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
     return sortedActivities.filter((a) => a.ownerUid === user.uid);
   }, [sortedActivities, user]);
 
+  const myDocuments = useMemo(() => {
+    if (!user) return [];
+    return sortedDocuments.filter((d) => d.ownerUid === user.uid);
+  }, [sortedDocuments, user]);
+
   // Admin-filtered views
   const advocateOptionsForFilter = useMemo(() => {
     const map = new Map<string, string>();
@@ -501,8 +582,9 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
     requests.forEach((r) => map.set(r.advocateId, r.advocateName));
     courtDates.forEach((c) => map.set(c.advocateId, c.advocateName));
     activities.forEach((a) => map.set(a.advocateId, a.advocateName));
+    documents.forEach((d) => map.set(d.advocateId, d.advocateName));
     return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
-  }, [publicProfiles, requests, courtDates, activities]);
+  }, [publicProfiles, requests, courtDates, activities, documents]);
 
   const filteredAdminRequests = useMemo(() => {
     const q = adminSearch.trim().toLowerCase();
@@ -555,6 +637,20 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
     () => requests.filter((r) => r.status === 'pending').length,
     [requests]
   );
+
+  const avgDocumentProgress = useMemo(() => {
+    if (documents.length === 0) return 0;
+    const sum = documents.reduce((acc, d) => acc + d.progressPercent, 0);
+    return Math.round(sum / documents.length);
+  }, [documents]);
+
+  const urgentCourtDateCount = useMemo(() => {
+    return courtDates.filter((c) => {
+      if (c.status !== 'scheduled') return false;
+      const u = inferCourtDateUrgency(c);
+      return u === 'critical' || u === 'high';
+    }).length;
+  }, [courtDates]);
 
   // Actions
   const handleGoogleSignIn = async () => {
@@ -1075,6 +1171,7 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
         hearingTime: cleanTime.slice(0, 20),
         hearingType: cdType,
         status: 'scheduled',
+        urgency: cdUrgency,
         notes: cdNotes.trim().slice(0, 1500),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
@@ -1086,7 +1183,7 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
         ownerUid: user.uid,
         category: 'court_appearance',
         title: `Scheduled ${cdType}: ${cleanDate} (${cleanMatter})`,
-        description: `${cleanCase} before ${cleanForum}${cdRoom ? `, ${cdRoom}` : ''} at ${cleanTime}.`,
+        description: `${cleanCase} before ${cleanForum}${cdRoom ? `, ${cdRoom}` : ''} at ${cleanTime} [${cdUrgency.toUpperCase()} urgency].`,
         matterReference: cleanMatter,
       });
 
@@ -1095,7 +1192,7 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
       setCdNotes('');
       setNotice({
         type: 'success',
-        text: 'Court date added to cause list and synced with Admin oversight.',
+        text: 'Court date added to cause list and synced with Admin calendar.',
       });
     } catch (err) {
       try {
@@ -1193,6 +1290,603 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
     } catch (err) {
       try {
         handleFirestoreError(err, OperationType.CREATE, 'advocateActivities');
+      } catch (wrapped) {
+        setFatalError(wrapped as Error);
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  // Document Lifecycle Actions (Advocate & Admin)
+  const resolveSeatOwnerUid = (advocateId: string): string => {
+    const seat = publicProfiles.find((p) => p.advocateId === advocateId);
+    if (seat && seat.ownerUid) return seat.ownerUid;
+    return user?.uid || '';
+  };
+
+  const handleAdvocateCreateDocument = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !activePublicProfile) return;
+
+    const cleanMatter = advDocMatterRef.trim();
+    const cleanTitle = advDocTitle.trim();
+    const cleanDue = advDocDueDate.trim();
+    if (
+      cleanMatter.length < 2 ||
+      cleanTitle.length < 3 ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(cleanDue)
+    ) {
+      setNotice({
+        type: 'error',
+        text: 'Please provide matter reference, document title (min 3 chars), and due date.',
+      });
+      return;
+    }
+
+    setBusyAction('create-doc');
+    const docId = generateRecordId('doc');
+    const progressPercent = DOCUMENT_STAGE_PROGRESS[advDocStage];
+    try {
+      await setDoc(doc(db, 'advocateDocuments', docId), {
+        docId,
+        advocateId: activePublicProfile.advocateId,
+        advocateName: activePublicProfile.name.slice(0, 120),
+        ownerUid: user.uid,
+        matterReference: cleanMatter.slice(0, 80),
+        title: cleanTitle.slice(0, 200),
+        docType: advDocType,
+        stage: advDocStage,
+        progressPercent,
+        urgency: advDocUrgency,
+        dueDate: cleanDue,
+        notes: advDocNotes.trim().slice(0, 1000),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      await logAdvocateActivity({
+        advocateId: activePublicProfile.advocateId,
+        advocateName: activePublicProfile.name,
+        ownerUid: user.uid,
+        category: 'document_update',
+        title: `Tracked ${advDocType}: ${cleanTitle}`,
+        description: `Entered lifecycle stage "${advDocStage}" (${progressPercent}%) for ${cleanMatter}.`,
+        matterReference: cleanMatter,
+      });
+
+      setAdvDocMatterRef('');
+      setAdvDocTitle('');
+      setAdvDocNotes('');
+      setNotice({
+        type: 'success',
+        text: `${advDocType} added to Document Lifecycle Tracker (${progressPercent}%).`,
+      });
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.CREATE, `advocateDocuments/${docId}`);
+      } catch (wrapped) {
+        setFatalError(wrapped as Error);
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleDashboardCreateDocument = async (payload: {
+    advocateId: string;
+    advocateName: string;
+    matterReference: string;
+    title: string;
+    docType: DocumentCategory;
+    stage: DocumentLifecycleStage;
+    urgency: CaseUrgency;
+    dueDate: string;
+    notes: string;
+  }) => {
+    if (!user) return;
+    setBusyAction('dashboard-create-doc');
+    const docId = generateRecordId('doc');
+    const ownerUid = resolveSeatOwnerUid(payload.advocateId);
+    const progressPercent = DOCUMENT_STAGE_PROGRESS[payload.stage];
+    try {
+      await setDoc(doc(db, 'advocateDocuments', docId), {
+        docId,
+        advocateId: payload.advocateId,
+        advocateName: payload.advocateName.slice(0, 120),
+        ownerUid,
+        matterReference: payload.matterReference.slice(0, 80),
+        title: payload.title.slice(0, 200),
+        docType: payload.docType,
+        stage: payload.stage,
+        progressPercent,
+        urgency: payload.urgency,
+        dueDate: payload.dueDate,
+        notes: payload.notes.slice(0, 1000),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      await logAdvocateActivity({
+        advocateId: payload.advocateId,
+        advocateName: payload.advocateName,
+        ownerUid,
+        category: 'document_update',
+        title: `Document registered: ${payload.title}`,
+        description: `${payload.docType} initialized at "${payload.stage}" (${progressPercent}%) for ${payload.matterReference}.`,
+        matterReference: payload.matterReference,
+      });
+
+      setNotice({
+        type: 'success',
+        text: `Added "${payload.title}" to Document Lifecycle Tracker.`,
+      });
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.CREATE, `advocateDocuments/${docId}`);
+      } catch (wrapped) {
+        setFatalError(wrapped as Error);
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleUpdateDocumentStage = async (
+    docItem: AdvocateDocumentDoc,
+    nextStage: DocumentLifecycleStage
+  ) => {
+    if (!user) return;
+    setBusyAction(`doc-stage-${docItem.docId}`);
+    const nextProgress = DOCUMENT_STAGE_PROGRESS[nextStage];
+    try {
+      await updateDoc(doc(db, 'advocateDocuments', docItem.docId), {
+        stage: nextStage,
+        progressPercent: nextProgress,
+        updatedAt: serverTimestamp(),
+      });
+
+      await logAdvocateActivity({
+        advocateId: docItem.advocateId,
+        advocateName: docItem.advocateName,
+        ownerUid: docItem.ownerUid || user.uid,
+        category: 'document_update',
+        title: `${docItem.docType} moved to ${nextStage} (${nextProgress}%)`,
+        description: `"${docItem.title}" (${docItem.matterReference}) advanced to stage "${nextStage}".`,
+        matterReference: docItem.matterReference,
+      });
+
+      setNotice({
+        type: 'success',
+        text: `"${docItem.title}" updated to ${nextStage} (${nextProgress}%).`,
+      });
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.UPDATE, `advocateDocuments/${docItem.docId}`);
+      } catch (wrapped) {
+        setFatalError(wrapped as Error);
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleDeleteDocument = async (docItem: AdvocateDocumentDoc) => {
+    setBusyAction(`del-doc-${docItem.docId}`);
+    try {
+      await deleteDoc(doc(db, 'advocateDocuments', docItem.docId));
+      setNotice({ type: 'success', text: 'Tracked document removed.' });
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.DELETE, `advocateDocuments/${docItem.docId}`);
+      } catch (wrapped) {
+        setFatalError(wrapped as Error);
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleDashboardCreateCourtDate = async (payload: {
+    advocateId: string;
+    advocateName: string;
+    matterReference: string;
+    caseTitle: string;
+    courtForum: string;
+    courtRoom: string;
+    hearingDate: string;
+    hearingTime: string;
+    hearingType: CourtHearingType;
+    urgency: CaseUrgency;
+    notes: string;
+  }) => {
+    if (!user) return;
+    setBusyAction('dashboard-create-cd');
+    const courtDateId = generateRecordId('cd');
+    const ownerUid = resolveSeatOwnerUid(payload.advocateId);
+    try {
+      await setDoc(doc(db, 'advocateCourtDates', courtDateId), {
+        courtDateId,
+        advocateId: payload.advocateId,
+        advocateName: payload.advocateName.slice(0, 120),
+        ownerUid,
+        matterReference: payload.matterReference.slice(0, 80),
+        caseTitle: payload.caseTitle.slice(0, 220),
+        courtForum: payload.courtForum.slice(0, 160),
+        courtRoom: payload.courtRoom.slice(0, 120),
+        hearingDate: payload.hearingDate,
+        hearingTime: payload.hearingTime.slice(0, 20),
+        hearingType: payload.hearingType,
+        status: 'scheduled',
+        urgency: payload.urgency,
+        notes: payload.notes.slice(0, 1500),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+
+      await logAdvocateActivity({
+        advocateId: payload.advocateId,
+        advocateName: payload.advocateName,
+        ownerUid,
+        category: 'court_appearance',
+        title: `Scheduled ${payload.hearingType}: ${payload.hearingDate} (${payload.matterReference})`,
+        description: `${payload.caseTitle} before ${payload.courtForum} [${payload.urgency.toUpperCase()} urgency].`,
+        matterReference: payload.matterReference,
+      });
+
+      setNotice({
+        type: 'success',
+        text: `Court appearance scheduled for ${payload.advocateName} on ${payload.hearingDate}.`,
+      });
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.CREATE, `advocateCourtDates/${courtDateId}`);
+      } catch (wrapped) {
+        setFatalError(wrapped as Error);
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleUpdateCourtDateUrgency = async (
+    cd: AdvocateCourtDateDoc,
+    nextUrgency: CaseUrgency
+  ) => {
+    setBusyAction(`cd-urg-${cd.courtDateId}`);
+    try {
+      await updateDoc(doc(db, 'advocateCourtDates', cd.courtDateId), {
+        urgency: nextUrgency,
+        updatedAt: serverTimestamp(),
+      });
+      setNotice({
+        type: 'success',
+        text: `Updated urgency of ${cd.matterReference} to ${nextUrgency.toUpperCase()}.`,
+      });
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.UPDATE, `advocateCourtDates/${cd.courtDateId}`);
+      } catch (wrapped) {
+        setFatalError(wrapped as Error);
+      }
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleSeedSampleChambersData = async () => {
+    if (!user || !isAdmin) return;
+    setBusyAction('seed-dashboard');
+    const offsetIso = (daysAhead: number) => {
+      const d = new Date();
+      d.setDate(d.getDate() + daysAhead);
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    };
+
+    try {
+      const batch = writeBatch(db);
+
+      for (const adv of ADVOCATES) {
+        if (!publicProfiles.some((p) => p.advocateId === adv.id)) {
+          batch.set(doc(db, 'advocatePublicProfiles', adv.id), {
+            advocateId: adv.id,
+            ownerUid: '',
+            name: adv.name.slice(0, 120),
+            title: adv.title.slice(0, 120),
+            role: adv.role.slice(0, 160),
+            credentials: adv.credentials.slice(0, 300),
+            bio: adv.bio.slice(0, 2000),
+            specialties: adv.specialties.slice(0, 10).map((s) => s.slice(0, 100)),
+            rollNumber: adv.rollNumber.slice(0, 40),
+            availabilityStatus: 'In Chambers',
+            isPublicDirectory: true,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+
+      const sampleDocs: Array<{
+        id: string;
+        advIndex: number;
+        matterReference: string;
+        title: string;
+        docType: DocumentCategory;
+        stage: DocumentLifecycleStage;
+        urgency: CaseUrgency;
+        dueOffset: number;
+        notes: string;
+      }> = [
+        {
+          id: 'doc-seed-01',
+          advIndex: 0,
+          matterReference: 'PAA/2026/MA-412',
+          title: 'Cross-Border Share Purchase & Escrow Agreement',
+          docType: 'Contract',
+          stage: 'Client Sign-Off',
+          urgency: 'high',
+          dueOffset: 3,
+          notes: 'CMA regulatory warranties confirmed; awaiting final board execution.',
+        },
+        {
+          id: 'doc-seed-02',
+          advIndex: 1,
+          matterReference: 'PAA/2026/HC-8941',
+          title: 'Written Submissions on Jurisdiction Objection',
+          docType: 'Legal Brief',
+          stage: 'CTS Filing',
+          urgency: 'critical',
+          dueOffset: 1,
+          notes: 'Bundle indexed and paginated for Milimani Commercial e-Filing.',
+        },
+        {
+          id: 'doc-seed-03',
+          advIndex: 2,
+          matterReference: 'PAA/2026/IP-205',
+          title: 'Originating Summons — Fintech Patent Infringement',
+          docType: 'Court Filing',
+          stage: 'Filed & Served',
+          urgency: 'medium',
+          dueOffset: 6,
+          notes: 'CTS receipt issued and service affidavit lodged.',
+        },
+        {
+          id: 'doc-seed-04',
+          advIndex: 3,
+          matterReference: 'PAA/2026/ELC-118',
+          title: 'Green Bond Security & Development Lease Deed',
+          docType: 'Contract',
+          stage: 'Partner Review',
+          urgency: 'high',
+          dueOffset: 4,
+          notes: 'Stamp duty valuation schedule under Managing Partner sign-off.',
+        },
+        {
+          id: 'doc-seed-05',
+          advIndex: 4,
+          matterReference: 'PAA/2026/TAX-309',
+          title: 'Appellate Brief — Cross-Border Withholding Tax Appeal',
+          docType: 'Legal Brief',
+          stage: 'Drafting',
+          urgency: 'medium',
+          dueOffset: 9,
+          notes: 'Drafting Double Taxation Treaty comparative authorities.',
+        },
+        {
+          id: 'doc-seed-06',
+          advIndex: 5,
+          matterReference: 'PAA/2026/ELRC-77',
+          title: 'Replying Affidavit & CBA Compliance Schedule',
+          docType: 'Court Filing',
+          stage: 'Partner Review',
+          urgency: 'low',
+          dueOffset: 12,
+          notes: 'HR director annexures verified.',
+        },
+      ];
+
+      for (const sd of sampleDocs) {
+        const adv = ADVOCATES[sd.advIndex] || ADVOCATES[0];
+        batch.set(doc(db, 'advocateDocuments', sd.id), {
+          docId: sd.id,
+          advocateId: adv.id,
+          advocateName: adv.name.slice(0, 120),
+          ownerUid: resolveSeatOwnerUid(adv.id),
+          matterReference: sd.matterReference,
+          title: sd.title,
+          docType: sd.docType,
+          stage: sd.stage,
+          progressPercent: DOCUMENT_STAGE_PROGRESS[sd.stage],
+          urgency: sd.urgency,
+          dueDate: offsetIso(sd.dueOffset),
+          notes: sd.notes,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      const sampleHearings: Array<{
+        id: string;
+        advIndex: number;
+        matterReference: string;
+        caseTitle: string;
+        courtForum: string;
+        courtRoom: string;
+        dayOffset: number;
+        time: string;
+        type: CourtHearingType;
+        urgency: CaseUrgency;
+        notes: string;
+      }> = [
+        {
+          id: 'cd-seed-01',
+          advIndex: 1,
+          matterReference: 'HCOMM/E894/2026',
+          caseTitle: 'Rift Infrastructure Holdings v. Metro Grid Co.',
+          courtForum: 'High Court (Milimani Commercial Division)',
+          courtRoom: 'Courtroom 4',
+          dayOffset: 1,
+          time: '09:00 EAT',
+          type: 'Hearing',
+          urgency: 'critical',
+          notes: 'Lead counsel oral highlights on urgent conservatory stay.',
+        },
+        {
+          id: 'cd-seed-02',
+          advIndex: 0,
+          matterReference: 'CMA/M&A/2026-19',
+          caseTitle: 'Savannah FinTech Series B — Regulatory Clearance Filing',
+          courtForum: 'Competition Authority & CMA Registry',
+          courtRoom: 'Filing Desk B',
+          dayOffset: 2,
+          time: '11:00 EAT',
+          type: 'Filing Deadline',
+          urgency: 'critical',
+          notes: 'Statutory disclosure deadline before closing window.',
+        },
+        {
+          id: 'cd-seed-03',
+          advIndex: 3,
+          matterReference: 'ELC/E118/2026',
+          caseTitle: 'Kilimani Commercial Towers v. County Revenue Board',
+          courtForum: 'Environment & Land Court (Milimani)',
+          courtRoom: 'Courtroom 2',
+          dayOffset: 4,
+          time: '09:30 EAT',
+          type: 'Ruling',
+          urgency: 'high',
+          notes: 'Delivery of bench ruling on interim injunction.',
+        },
+        {
+          id: 'cd-seed-04',
+          advIndex: 2,
+          matterReference: 'NCAM/ARB/044/2026',
+          caseTitle: 'Aether Telecom Ltd v. Horizon Fiber Consortium',
+          courtForum: 'Nairobi Centre for International Arbitration',
+          courtRoom: 'Panel Chamber 1',
+          dayOffset: 6,
+          time: '10:00 EAT',
+          type: 'Arbitration',
+          urgency: 'high',
+          notes: 'Evidentiary cross-examination of technical expert witnesses.',
+        },
+        {
+          id: 'cd-seed-05',
+          advIndex: 4,
+          matterReference: 'TAT/APP/309/2026',
+          caseTitle: 'Eastland Logistics PLC v. Commissioner of Domestic Taxes',
+          courtForum: 'Tax Appeals Tribunal (Upper Hill)',
+          courtRoom: 'Tribunal Hall A',
+          dayOffset: 9,
+          time: '14:00 EAT',
+          type: 'Case Management',
+          urgency: 'medium',
+          notes: 'Pre-trial pagination and joint statement of agreed facts.',
+        },
+        {
+          id: 'cd-seed-06',
+          advIndex: 5,
+          matterReference: 'ELRC/E077/2026',
+          caseTitle: 'Mombasa Port Logistics v. Maritime Staff Union',
+          courtForum: 'Employment & Labour Relations Court',
+          courtRoom: 'Virtual Session 3',
+          dayOffset: 13,
+          time: '09:00 EAT',
+          type: 'Mention',
+          urgency: 'low',
+          notes: 'Mention to confirm ADR mediation settlement terms.',
+        },
+      ];
+
+      for (const sh of sampleHearings) {
+        const adv = ADVOCATES[sh.advIndex] || ADVOCATES[0];
+        batch.set(doc(db, 'advocateCourtDates', sh.id), {
+          courtDateId: sh.id,
+          advocateId: adv.id,
+          advocateName: adv.name.slice(0, 120),
+          ownerUid: resolveSeatOwnerUid(adv.id),
+          matterReference: sh.matterReference,
+          caseTitle: sh.caseTitle,
+          courtForum: sh.courtForum,
+          courtRoom: sh.courtRoom,
+          hearingDate: offsetIso(sh.dayOffset),
+          hearingTime: sh.time,
+          hearingType: sh.type,
+          status: 'scheduled',
+          urgency: sh.urgency,
+          notes: sh.notes,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+
+      const sampleActivities: Array<{
+        id: string;
+        advIndex: number;
+        category: AdvocateActivityCategory;
+        title: string;
+        description: string;
+        matterReference: string;
+      }> = [
+        {
+          id: 'act-seed-01',
+          advIndex: 1,
+          category: 'document_update',
+          title: 'Submitted jurisdiction brief to CTS portal queue',
+          description: 'Finalized bundle and case authorities for Milimani Commercial Division.',
+          matterReference: 'HCOMM/E894/2026',
+        },
+        {
+          id: 'act-seed-02',
+          advIndex: 0,
+          category: 'client_conference',
+          title: 'Board closing conference on M&A escrow structure',
+          description: 'Aligned institutional sponsors on CMA filing covenants.',
+          matterReference: 'PAA/2026/MA-412',
+        },
+        {
+          id: 'act-seed-03',
+          advIndex: 2,
+          category: 'pleading_filed',
+          title: 'Served Originating Summons & expert witness notice',
+          description: 'Electronic affidavit of service uploaded with High Court stamp.',
+          matterReference: 'PAA/2026/IP-205',
+        },
+        {
+          id: 'act-seed-04',
+          advIndex: 3,
+          category: 'document_update',
+          title: 'Updated Green Bond Lease security schedule',
+          description: 'Reconciled title encumbrance search certificates for Managing Partner review.',
+          matterReference: 'PAA/2026/ELC-118',
+        },
+      ];
+
+      for (const sa of sampleActivities) {
+        const adv = ADVOCATES[sa.advIndex] || ADVOCATES[0];
+        batch.set(doc(db, 'advocateActivities', sa.id), {
+          activityId: sa.id,
+          advocateId: adv.id,
+          advocateName: adv.name.slice(0, 120),
+          ownerUid: resolveSeatOwnerUid(adv.id),
+          category: sa.category,
+          title: sa.title,
+          description: sa.description,
+          matterReference: sa.matterReference,
+          createdAt: serverTimestamp(),
+        });
+      }
+
+      await batch.commit();
+      setNotice({
+        type: 'success',
+        text: 'Populated sample Chambers analytics, document lifecycles, and cause-list deadlines.',
+      });
+    } catch (err) {
+      try {
+        handleFirestoreError(err, OperationType.WRITE, 'advocateDocuments');
       } catch (wrapped) {
         setFatalError(wrapped as Error);
       }
@@ -1376,28 +2070,42 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
                 <div className="p-4 rounded-xl bg-white dark:bg-[#111826] border border-[#E4DCCF] dark:border-[#202B40]">
                   <span className="text-[11px] uppercase tracking-wider text-[#5C6A80] dark:text-[#8C98AE]">
-                    Pending Requests
+                    Tracked Documents
                   </span>
-                  <div className="mt-1 flex items-baseline justify-between">
-                    <span className="text-2xl font-cinzel font-bold text-[#121A28] dark:text-white">
-                      {pendingRequestCount}
+                  <div className="mt-1 flex items-baseline justify-between gap-2">
+                    <span className="text-2xl font-cinzel font-bold font-mono tabular-nums text-[#121A28] dark:text-white">
+                      {documents.length}
                     </span>
-                    <span className="text-[11px] font-mono text-amber-600 dark:text-amber-400">
-                      of {requests.length} total
+                    <span className="text-[11px] font-mono tabular-nums text-[#8C6D3B] dark:text-[#DFBE82]">
+                      {avgDocumentProgress}% avg stage
                     </span>
                   </div>
                 </div>
 
                 <div className="p-4 rounded-xl bg-white dark:bg-[#111826] border border-[#E4DCCF] dark:border-[#202B40]">
                   <span className="text-[11px] uppercase tracking-wider text-[#5C6A80] dark:text-[#8C98AE]">
-                    Scheduled Court Dates
+                    Pending Court Dates
                   </span>
-                  <div className="mt-1 flex items-baseline justify-between">
-                    <span className="text-2xl font-cinzel font-bold text-[#121A28] dark:text-white">
+                  <div className="mt-1 flex items-baseline justify-between gap-2">
+                    <span className="text-2xl font-cinzel font-bold font-mono tabular-nums text-[#121A28] dark:text-white">
                       {courtDates.filter((c) => c.status === 'scheduled').length}
                     </span>
-                    <span className="text-[11px] font-mono text-[#8C6D3B] dark:text-[#C5A880]">
-                      {courtDates.length} cause list
+                    <span className="text-[11px] font-mono tabular-nums text-rose-600 dark:text-rose-400">
+                      {urgentCourtDateCount} high/critical
+                    </span>
+                  </div>
+                </div>
+
+                <div className="p-4 rounded-xl bg-white dark:bg-[#111826] border border-[#E4DCCF] dark:border-[#202B40]">
+                  <span className="text-[11px] uppercase tracking-wider text-[#5C6A80] dark:text-[#8C98AE]">
+                    Pending Requests
+                  </span>
+                  <div className="mt-1 flex items-baseline justify-between gap-2">
+                    <span className="text-2xl font-cinzel font-bold font-mono tabular-nums text-[#121A28] dark:text-white">
+                      {pendingRequestCount}
+                    </span>
+                    <span className="text-[11px] font-mono tabular-nums text-amber-600 dark:text-amber-400">
+                      of {requests.length} total
                     </span>
                   </div>
                 </div>
@@ -1406,47 +2114,60 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
                   <span className="text-[11px] uppercase tracking-wider text-[#5C6A80] dark:text-[#8C98AE]">
                     Chambers Activities
                   </span>
-                  <div className="mt-1 flex items-baseline justify-between">
-                    <span className="text-2xl font-cinzel font-bold text-[#121A28] dark:text-white">
+                  <div className="mt-1 flex items-baseline justify-between gap-2">
+                    <span className="text-2xl font-cinzel font-bold font-mono tabular-nums text-[#121A28] dark:text-white">
                       {activities.length}
                     </span>
-                    <span className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400">
-                      Live audit
-                    </span>
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-xl bg-white dark:bg-[#111826] border border-[#E4DCCF] dark:border-[#202B40]">
-                  <span className="text-[11px] uppercase tracking-wider text-[#5C6A80] dark:text-[#8C98AE]">
-                    Active Portal Seats
-                  </span>
-                  <div className="mt-1 flex items-baseline justify-between gap-2">
-                    <span className="text-2xl font-cinzel font-bold text-[#121A28] dark:text-white">
-                      {publicProfiles.length}
-                    </span>
-                    {publicProfiles.length < ADVOCATES.length && (
+                    {publicProfiles.length < ADVOCATES.length ? (
                       <button
                         type="button"
                         onClick={handleSeedFirmRoster}
                         disabled={busyAction === 'seed-roster'}
-                        className="text-[11px] font-semibold text-[#8C6D3B] dark:text-[#C5A880] hover:underline cursor-pointer"
+                        className="text-[11px] font-semibold text-[#8C6D3B] dark:text-[#C5A880] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
                       >
                         {busyAction === 'seed-roster' ? 'Syncing...' : '+ Sync Roster'}
                       </button>
+                    ) : (
+                      <span className="text-[11px] font-mono tabular-nums text-emerald-600 dark:text-emerald-400">
+                        {publicProfiles.length} counsel seats
+                      </span>
                     )}
                   </div>
                 </div>
               </div>
 
               {/* Admin Navigation Tabs & Global Filters */}
-              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pb-3 border-b border-[#E4DCCF] dark:border-[#202B40]">
+              <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 pb-3 border-b border-[#E4DCCF] dark:border-[#202B40]">
                 <div className="flex flex-wrap items-center gap-2">
                   {(
                     [
-                      { id: 'requests', label: `Advocate Requests (${requests.length})`, icon: FileText },
-                      { id: 'court-dates', label: `All Court Dates (${courtDates.length})`, icon: Calendar },
-                      { id: 'activities', label: `Activities Log (${activities.length})`, icon: Activity },
-                      { id: 'directory', label: `Counsel Roster (${publicProfiles.length})`, icon: UserCheck },
+                      { id: 'analytics', label: 'Analytics Overview', icon: BarChart3 },
+                      {
+                        id: 'documents',
+                        label: `Document Lifecycle (${documents.length})`,
+                        icon: FolderKanban,
+                      },
+                      {
+                        id: 'calendar',
+                        label: `Court Calendar (${courtDates.length})`,
+                        icon: CalendarDays,
+                      },
+                      { id: 'requests', label: `Requests (${requests.length})`, icon: FileText },
+                      {
+                        id: 'court-dates',
+                        label: `Cause List (${courtDates.length})`,
+                        icon: Calendar,
+                      },
+                      {
+                        id: 'activities',
+                        label: `Activity Log (${activities.length})`,
+                        icon: Activity,
+                      },
+                      {
+                        id: 'directory',
+                        label: `Counsel Roster (${publicProfiles.length})`,
+                        icon: UserCheck,
+                      },
                     ] as const
                   ).map((tab) => {
                     const Icon = tab.icon;
@@ -1456,7 +2177,7 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
                         key={tab.id}
                         type="button"
                         onClick={() => setAdminTab(tab.id)}
-                        className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                        className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                           active
                             ? 'bg-[#C5A880] text-[#0A0E17] shadow-sm'
                             : 'bg-white dark:bg-[#111826] border border-[#E4DCCF] dark:border-[#202B40] text-[#4A576D] dark:text-[#9BA5B7] hover:border-[#C5A880]/60'
@@ -1470,7 +2191,7 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
                 </div>
 
                 {/* Filter bar */}
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <div className="relative">
                     <Search className="w-3.5 h-3.5 text-[#8C98AE] absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
@@ -1496,6 +2217,32 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
                   </select>
                 </div>
               </div>
+
+              {/* ADMIN TABS 0A/0B/0C: RECHARTS ANALYTICS, DOCUMENT LIFECYCLE & URGENCY CALENDAR */}
+              {(adminTab === 'analytics' ||
+                adminTab === 'documents' ||
+                adminTab === 'calendar') && (
+                <AdminAnalyticsDashboard
+                  section={adminTab}
+                  documents={sortedDocuments}
+                  courtDates={sortedCourtDates}
+                  activities={sortedActivities}
+                  requests={sortedRequests}
+                  publicProfiles={publicProfiles}
+                  advocateOptions={advocateOptionsForFilter}
+                  advocateFilter={adminAdvocateFilter}
+                  searchFilter={adminSearch}
+                  busyAction={busyAction}
+                  onCreateDocument={handleDashboardCreateDocument}
+                  onUpdateDocumentStage={handleUpdateDocumentStage}
+                  onDeleteDocument={handleDeleteDocument}
+                  onCreateCourtDate={handleDashboardCreateCourtDate}
+                  onUpdateCourtDateStatus={handleUpdateCourtDateStatus}
+                  onUpdateCourtDateUrgency={handleUpdateCourtDateUrgency}
+                  onSeedSampleChambersData={handleSeedSampleChambersData}
+                  onNavigateSection={(sec) => setAdminTab(sec)}
+                />
+              )}
 
               {/* ADMIN TAB 1: ADVOCATE REQUESTS */}
               {adminTab === 'requests' && (
@@ -1623,15 +2370,23 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
                       hearings, mentions, and arbitral sessions inside their portal.
                     </div>
                   ) : (
-                    filteredAdminCourtDates.map((cd) => (
+                    filteredAdminCourtDates.map((cd) => {
+                      const urgency = inferCourtDateUrgency(cd);
+                      const uBadge = URGENCY_BADGE_MAP[urgency];
+                      return (
                       <div
                         key={cd.courtDateId}
                         className="p-5 rounded-2xl bg-white dark:bg-[#111826] border border-[#E4DCCF] dark:border-[#222D43] flex flex-col lg:flex-row lg:items-center justify-between gap-4"
                       >
                         <div className="space-y-1.5 min-w-0">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="px-2.5 py-0.5 rounded bg-[#C5A880]/20 text-[#8C6D3B] dark:text-[#DFBE82] font-mono text-xs font-bold">
+                            <span className="px-2.5 py-0.5 rounded bg-[#C5A880]/20 text-[#8C6D3B] dark:text-[#DFBE82] font-mono tabular-nums text-xs font-bold">
                               {cd.hearingDate} · {cd.hearingTime}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded border text-[10px] font-bold uppercase ${uBadge.className}`}
+                            >
+                              {uBadge.label} Urgency
                             </span>
                             <span className="px-2 py-0.5 rounded bg-[#F4EFE4] dark:bg-[#1A2438] text-[10px] font-semibold uppercase">
                               {cd.hearingType}
@@ -1680,7 +2435,8 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
                           </button>
                         </div>
                       </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               )}
@@ -1976,6 +2732,11 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
                 {(
                   [
                     { id: 'profile', label: 'Edit My Info', icon: Edit3 },
+                    {
+                      id: 'documents',
+                      label: `My Documents (${myDocuments.length})`,
+                      icon: FolderKanban,
+                    },
                     { id: 'requests', label: `My Requests (${myRequests.length})`, icon: FileText },
                     {
                       id: 'court-dates',
@@ -1996,7 +2757,7 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
                       key={tab.id}
                       type="button"
                       onClick={() => setAdvocateTab(tab.id)}
-                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                         active
                           ? 'bg-[#C5A880] text-[#0A0E17] shadow-sm'
                           : 'bg-white dark:bg-[#111826] border border-[#E4DCCF] dark:border-[#202B40] text-[#4A576D] dark:text-[#9BA5B7] hover:border-[#C5A880]/60'
@@ -2008,6 +2769,238 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
                   );
                 })}
               </div>
+
+              {/* ADVOCATE TAB 1B: MY DOCUMENTS LIFECYCLE */}
+              {advocateTab === 'documents' && (
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                  <form
+                    onSubmit={handleAdvocateCreateDocument}
+                    className="lg:col-span-5 p-5 rounded-2xl bg-white dark:bg-[#111826] border border-[#E4DCCF] dark:border-[#222D43] space-y-3 h-fit"
+                  >
+                    <h4 className="font-cinzel font-bold text-sm text-[#121A28] dark:text-white flex items-center gap-2">
+                      <FolderKanban className="w-4 h-4 text-[#C5A880]" />
+                      <span>Track Brief, Contract, or Filing</span>
+                    </h4>
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <div>
+                        <label className="block text-[11px] uppercase text-[#5C6A80] dark:text-[#8C98AE] mb-1">
+                          Matter Ref
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={advDocMatterRef}
+                          onChange={(e) => setAdvDocMatterRef(e.target.value)}
+                          placeholder="PAA/2026/HC-8941"
+                          className="w-full px-3 py-2 rounded-lg bg-[#FAF8F5] dark:bg-[#0D131F] border border-[#DFD4C1] dark:border-[#25324B] text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] uppercase text-[#5C6A80] dark:text-[#8C98AE] mb-1">
+                          Document Type
+                        </label>
+                        <select
+                          value={advDocType}
+                          onChange={(e) => setAdvDocType(e.target.value as DocumentCategory)}
+                          className="w-full px-3 py-2 rounded-lg bg-[#FAF8F5] dark:bg-[#0D131F] border border-[#DFD4C1] dark:border-[#25324B] text-xs"
+                        >
+                          <option value="Legal Brief">Legal Brief</option>
+                          <option value="Contract">Contract</option>
+                          <option value="Court Filing">Court Filing</option>
+                        </select>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] uppercase text-[#5C6A80] dark:text-[#8C98AE] mb-1">
+                        Document Title
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={advDocTitle}
+                        onChange={(e) => setAdvDocTitle(e.target.value)}
+                        placeholder="e.g. Written Submissions on Preliminary Objection"
+                        className="w-full px-3 py-2 rounded-lg bg-[#FAF8F5] dark:bg-[#0D131F] border border-[#DFD4C1] dark:border-[#25324B] text-xs"
+                      />
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <label className="block text-[11px] uppercase text-[#5C6A80] dark:text-[#8C98AE] mb-1">
+                          Stage
+                        </label>
+                        <select
+                          value={advDocStage}
+                          onChange={(e) =>
+                            setAdvDocStage(e.target.value as DocumentLifecycleStage)
+                          }
+                          className="w-full px-2 py-2 rounded-lg bg-[#FAF8F5] dark:bg-[#0D131F] border border-[#DFD4C1] dark:border-[#25324B] text-xs"
+                        >
+                          {DOCUMENT_STAGES.map((st) => (
+                            <option key={st} value={st}>
+                              {st} ({DOCUMENT_STAGE_PROGRESS[st]}%)
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] uppercase text-[#5C6A80] dark:text-[#8C98AE] mb-1">
+                          Urgency
+                        </label>
+                        <select
+                          value={advDocUrgency}
+                          onChange={(e) => setAdvDocUrgency(e.target.value as CaseUrgency)}
+                          className="w-full px-2 py-2 rounded-lg bg-[#FAF8F5] dark:bg-[#0D131F] border border-[#DFD4C1] dark:border-[#25324B] text-xs"
+                        >
+                          <option value="critical">Critical</option>
+                          <option value="high">High</option>
+                          <option value="medium">Medium</option>
+                          <option value="low">Low</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-[11px] uppercase text-[#5C6A80] dark:text-[#8C98AE] mb-1">
+                          Due Date
+                        </label>
+                        <input
+                          type="date"
+                          required
+                          value={advDocDueDate}
+                          onChange={(e) => setAdvDocDueDate(e.target.value)}
+                          className="w-full px-2 py-2 rounded-lg bg-[#FAF8F5] dark:bg-[#0D131F] border border-[#DFD4C1] dark:border-[#25324B] text-xs"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] uppercase text-[#5C6A80] dark:text-[#8C98AE] mb-1">
+                        Drafting / Filing Notes
+                      </label>
+                      <textarea
+                        rows={2}
+                        value={advDocNotes}
+                        onChange={(e) => setAdvDocNotes(e.target.value)}
+                        placeholder="Counsel remarks synced to Admin lifecycle tracker..."
+                        className="w-full px-3 py-2 rounded-lg bg-[#FAF8F5] dark:bg-[#0D131F] border border-[#DFD4C1] dark:border-[#25324B] text-xs"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={busyAction === 'create-doc'}
+                      className="w-full py-2.5 px-4 rounded-xl bg-[#C5A880] hover:bg-[#DFBE82] text-[#0A0E17] font-semibold text-xs uppercase tracking-wider cursor-pointer disabled:opacity-50"
+                    >
+                      {busyAction === 'create-doc' ? 'Saving Document...' : 'Register Document'}
+                    </button>
+                  </form>
+
+                  <div className="lg:col-span-7 space-y-3">
+                    {myDocuments.length === 0 ? (
+                      <div className="p-8 rounded-2xl bg-white dark:bg-[#111826] border border-[#E4DCCF] dark:border-[#202B40] text-center text-xs text-[#5C6A80] dark:text-[#8C98AE]">
+                        No legal briefs, contracts, or court filings tracked under your Chambers seat
+                        yet.
+                      </div>
+                    ) : (
+                      myDocuments.map((docItem) => {
+                        const isTerminal = !isAdmin && docItem.stage === 'Filed & Served';
+                        const uBadge = URGENCY_BADGE_MAP[docItem.urgency];
+                        const clamped = Math.max(
+                          0,
+                          Math.min(100, Math.round(docItem.progressPercent))
+                        );
+                        return (
+                          <div
+                            key={docItem.docId}
+                            className="p-4 rounded-2xl bg-white dark:bg-[#111826] border border-[#E4DCCF] dark:border-[#222D43] space-y-3"
+                          >
+                            <div className="flex flex-wrap items-start justify-between gap-2">
+                              <div className="space-y-1 min-w-0">
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="px-2 py-0.5 rounded bg-[#C5A880]/20 text-[#8C6D3B] dark:text-[#DFBE82] text-[10px] font-bold uppercase">
+                                    {docItem.docType}
+                                  </span>
+                                  <span
+                                    className={`px-2 py-0.5 rounded border text-[10px] font-bold uppercase ${uBadge.className}`}
+                                  >
+                                    {uBadge.label}
+                                  </span>
+                                  <span className="font-mono text-[11px] text-[#5C6A80] dark:text-[#8C98AE]">
+                                    {docItem.matterReference} · Due {docItem.dueDate}
+                                  </span>
+                                </div>
+                                <h5 className="font-cinzel font-bold text-sm text-[#121A28] dark:text-white">
+                                  {docItem.title}
+                                </h5>
+                              </div>
+
+                              <div className="flex items-center gap-2 shrink-0">
+                                <select
+                                  value={docItem.stage}
+                                  disabled={
+                                    isTerminal || busyAction === `doc-stage-${docItem.docId}`
+                                  }
+                                  onChange={(e) =>
+                                    handleUpdateDocumentStage(
+                                      docItem,
+                                      e.target.value as DocumentLifecycleStage
+                                    )
+                                  }
+                                  aria-label={`Stage for ${docItem.title}`}
+                                  className="px-2.5 py-1.5 rounded-lg bg-[#FAF8F5] dark:bg-[#0D131F] border border-[#DFD4C1] dark:border-[#25324B] text-xs font-semibold disabled:opacity-60"
+                                >
+                                  {DOCUMENT_STAGES.map((st) => (
+                                    <option key={st} value={st}>
+                                      {st} ({DOCUMENT_STAGE_PROGRESS[st]}%)
+                                    </option>
+                                  ))}
+                                </select>
+                                {!isTerminal && (
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteDocument(docItem)}
+                                    className="p-1.5 rounded-lg text-[#6F7A8F] hover:text-rose-500 hover:bg-rose-500/10 cursor-pointer"
+                                    title="Remove tracked document"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="space-y-1">
+                              <div className="flex items-center justify-between text-[11px]">
+                                <span className="text-[#5C6A80] dark:text-[#8C98AE]">
+                                  Stage: <strong className="text-[#121A28] dark:text-white">{docItem.stage}</strong>
+                                </span>
+                                <span className="font-mono tabular-nums font-bold text-[#8C6D3B] dark:text-[#DFBE82]">
+                                  {clamped}%
+                                </span>
+                              </div>
+                              <div
+                                className="w-full h-2 rounded-full bg-[#EAE2D2] dark:bg-[#1A2438] overflow-hidden"
+                                role="progressbar"
+                                aria-valuenow={clamped}
+                                aria-valuemin={0}
+                                aria-valuemax={100}
+                              >
+                                <div
+                                  className={`h-full rounded-full transition-all duration-300 ${
+                                    clamped === 100 ? 'bg-emerald-500' : 'bg-[#C5A880]'
+                                  }`}
+                                  style={{ width: `${clamped}%` }}
+                                />
+                              </div>
+                            </div>
+
+                            {docItem.notes && (
+                              <p className="text-[11px] italic text-[#5C6A80] dark:text-[#8C98AE]">
+                                {docItem.notes}
+                              </p>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* ADVOCATE TAB 1: EDIT MY INFO */}
               {advocateTab === 'profile' && (
@@ -2378,7 +3371,7 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
                         className="w-full px-3 py-2 rounded-lg bg-[#FAF8F5] dark:bg-[#0D131F] border border-[#DFD4C1] dark:border-[#25324B] text-xs"
                       />
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       <div>
                         <label className="block text-[11px] uppercase text-[#5C6A80] dark:text-[#8C98AE] mb-1">
                           Date
@@ -2416,6 +3409,21 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
                           className="w-full px-2.5 py-2 rounded-lg bg-[#FAF8F5] dark:bg-[#0D131F] border border-[#DFD4C1] dark:border-[#25324B] text-xs"
                         />
                       </div>
+                      <div>
+                        <label className="block text-[11px] uppercase text-[#5C6A80] dark:text-[#8C98AE] mb-1">
+                          Urgency
+                        </label>
+                        <select
+                          value={cdUrgency}
+                          onChange={(e) => setCdUrgency(e.target.value as CaseUrgency)}
+                          className="w-full px-2.5 py-2 rounded-lg bg-[#FAF8F5] dark:bg-[#0D131F] border border-[#DFD4C1] dark:border-[#25324B] text-xs"
+                        >
+                          <option value="critical">Critical</option>
+                          <option value="high">High</option>
+                          <option value="medium">Medium</option>
+                          <option value="low">Low</option>
+                        </select>
+                      </div>
                     </div>
                     <div>
                       <label className="block text-[11px] uppercase text-[#5C6A80] dark:text-[#8C98AE] mb-1">
@@ -2447,6 +3455,8 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
                       myCourtDates.map((cd) => {
                         const isLocked =
                           !isAdmin && (cd.status === 'heard' || cd.status === 'settled');
+                        const urgency = inferCourtDateUrgency(cd);
+                        const uBadge = URGENCY_BADGE_MAP[urgency];
                         return (
                           <div
                             key={cd.courtDateId}
@@ -2454,8 +3464,13 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
                           >
                             <div className="space-y-1 min-w-0">
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="px-2 py-0.5 rounded bg-[#C5A880]/20 text-[#8C6D3B] dark:text-[#DFBE82] font-mono text-xs font-bold">
+                                <span className="px-2 py-0.5 rounded bg-[#C5A880]/20 text-[#8C6D3B] dark:text-[#DFBE82] font-mono tabular-nums text-xs font-bold">
                                   {cd.hearingDate} · {cd.hearingTime}
+                                </span>
+                                <span
+                                  className={`px-2 py-0.5 rounded border text-[10px] font-bold uppercase ${uBadge.className}`}
+                                >
+                                  {uBadge.label}
                                 </span>
                                 <span className="text-[11px] font-mono text-[#5C6A80] dark:text-[#8C98AE]">
                                   {cd.matterReference} · {cd.hearingType}

@@ -292,11 +292,15 @@
         },
         "hearingType": {
           "type": "string",
-          "enum": ["Hearing", "Mention", "Ruling", "Arbitration", "Case Management"]
+          "enum": ["Hearing", "Mention", "Ruling", "Arbitration", "Case Management", "Filing Deadline"]
         },
         "status": {
           "type": "string",
           "enum": ["scheduled", "heard", "adjourned", "settled"]
+        },
+        "urgency": {
+          "type": "string",
+          "enum": ["low", "medium", "high", "critical"]
         },
         "notes": {
           "type": "string",
@@ -364,7 +368,8 @@
             "court_appearance",
             "request_submitted",
             "pleading_filed",
-            "client_conference"
+            "client_conference",
+            "document_update"
           ]
         },
         "title": {
@@ -397,6 +402,95 @@
         "matterReference",
         "createdAt"
       ]
+    },
+    "AdvocateDocument": {
+      "title": "AdvocateDocument",
+      "description": "Tracked legal brief, contract, or court filing lifecycle item owned by an advocate.",
+      "type": "object",
+      "properties": {
+        "docId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "advocateId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "advocateName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "ownerUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "matterReference": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "docType": {
+          "type": "string",
+          "enum": ["Legal Brief", "Contract", "Court Filing"]
+        },
+        "stage": {
+          "type": "string",
+          "enum": ["Drafting", "Partner Review", "Client Sign-Off", "CTS Filing", "Filed & Served"]
+        },
+        "progressPercent": {
+          "type": "number"
+        },
+        "urgency": {
+          "type": "string",
+          "enum": ["low", "medium", "high", "critical"]
+        },
+        "dueDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "docId",
+        "advocateId",
+        "advocateName",
+        "ownerUid",
+        "matterReference",
+        "title",
+        "docType",
+        "stage",
+        "progressPercent",
+        "urgency",
+        "dueDate",
+        "notes",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -423,6 +517,10 @@
     "/advocateActivities/{activityId}": {
       "schema": { "$ref": "#/entities/AdvocateActivity" },
       "description": "Audit trail of advocate edits, requests, and chambers activities visible to admin."
+    },
+    "/advocateDocuments/{docId}": {
+      "schema": { "$ref": "#/entities/AdvocateDocument" },
+      "description": "Legal briefs, contracts, and court filings tracked across their lifecycle stages."
     }
   }
 }

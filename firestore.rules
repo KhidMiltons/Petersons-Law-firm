@@ -130,7 +130,7 @@ service cloud.firestore {
         data.keys().hasOnly([
           'courtDateId', 'advocateId', 'advocateName', 'ownerUid', 'matterReference',
           'caseTitle', 'courtForum', 'courtRoom', 'hearingDate', 'hearingTime',
-          'hearingType', 'status', 'notes', 'createdAt', 'updatedAt'
+          'hearingType', 'status', 'urgency', 'notes', 'createdAt', 'updatedAt'
         ]) &&
         data.courtDateId == docId &&
         isValidId(data.courtDateId) &&
@@ -143,8 +143,9 @@ service cloud.firestore {
         data.courtRoom is string && data.courtRoom.size() <= 120 &&
         data.hearingDate is string && data.hearingDate.size() == 10 && data.hearingDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
         data.hearingTime is string && data.hearingTime.size() >= 4 && data.hearingTime.size() <= 20 &&
-        data.hearingType in ['Hearing', 'Mention', 'Ruling', 'Arbitration', 'Case Management'] &&
+        data.hearingType in ['Hearing', 'Mention', 'Ruling', 'Arbitration', 'Case Management', 'Filing Deadline'] &&
         data.status in ['scheduled', 'heard', 'adjourned', 'settled'] &&
+        (!('urgency' in data) || data.urgency in ['low', 'medium', 'high', 'critical']) &&
         data.notes is string && data.notes.size() <= 1500 &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
@@ -164,11 +165,39 @@ service cloud.firestore {
         isValidId(data.advocateId) &&
         data.advocateName is string && data.advocateName.size() >= 2 && data.advocateName.size() <= 120 &&
         isValidId(data.ownerUid) &&
-        data.category in ['profile_edit', 'court_appearance', 'request_submitted', 'pleading_filed', 'client_conference'] &&
+        data.category in ['profile_edit', 'court_appearance', 'request_submitted', 'pleading_filed', 'client_conference', 'document_update'] &&
         data.title is string && data.title.size() >= 2 && data.title.size() <= 180 &&
         data.description is string && data.description.size() >= 2 && data.description.size() <= 1500 &&
         data.matterReference is string && data.matterReference.size() <= 80 &&
         data.createdAt is timestamp;
+    }
+
+    function isValidAdvocateDocument(data, docId) {
+      return data.keys().hasAll([
+          'docId', 'advocateId', 'advocateName', 'ownerUid', 'matterReference',
+          'title', 'docType', 'stage', 'progressPercent', 'urgency',
+          'dueDate', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'docId', 'advocateId', 'advocateName', 'ownerUid', 'matterReference',
+          'title', 'docType', 'stage', 'progressPercent', 'urgency',
+          'dueDate', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        data.docId == docId &&
+        isValidId(data.docId) &&
+        isValidId(data.advocateId) &&
+        data.advocateName is string && data.advocateName.size() >= 2 && data.advocateName.size() <= 120 &&
+        isValidId(data.ownerUid) &&
+        data.matterReference is string && data.matterReference.size() >= 2 && data.matterReference.size() <= 80 &&
+        data.title is string && data.title.size() >= 3 && data.title.size() <= 200 &&
+        data.docType in ['Legal Brief', 'Contract', 'Court Filing'] &&
+        data.stage in ['Drafting', 'Partner Review', 'Client Sign-Off', 'CTS Filing', 'Filed & Served'] &&
+        data.progressPercent is number && data.progressPercent >= 0 && data.progressPercent <= 100 &&
+        data.urgency in ['low', 'medium', 'high', 'critical'] &&
+        data.dueDate is string && data.dueDate.size() == 10 && data.dueDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+        data.notes is string && data.notes.size() <= 1000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
     }
 
     // Master Gate: Verify parent advocate public profile exists and caller owns it
@@ -213,13 +242,11 @@ service cloud.firestore {
         incoming().updatedAt == request.time &&
         (
           isAdmin() ||
-          // Claiming an unclaimed seeded firm seat
           (
             existing().ownerUid == '' &&
             incoming().ownerUid == request.auth.uid &&
             incoming().diff(existing()).affectedKeys().hasOnly(['ownerUid', 'updatedAt'])
           ) ||
-          // Owner advocate editing permitted professional info fields
           (
             existing().ownerUid == request.auth.uid &&
             incoming().ownerUid == existing().ownerUid &&
@@ -309,7 +336,7 @@ service cloud.firestore {
       );
     }
 
-    // 5. Advocate Court Dates & Cause List
+    // 5. Advocate Court Dates, Deadlines & Cause List
     match /advocateCourtDates/{courtDateId} {
       allow get: if isVerifiedEmail() && isValidId(courtDateId) && (isAdmin() || existing().ownerUid == request.auth.uid);
       allow list: if isVerifiedEmail() && (isBootstrapAdmin() || resource.data.ownerUid == request.auth.uid);
@@ -339,7 +366,7 @@ service cloud.firestore {
             !(existing().status in ['heard', 'settled']) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'matterReference', 'caseTitle', 'courtForum', 'courtRoom',
-              'hearingDate', 'hearingTime', 'hearingType', 'status', 'notes', 'updatedAt'
+              'hearingDate', 'hearingTime', 'hearingType', 'status', 'urgency', 'notes', 'updatedAt'
             ])
           )
         );
@@ -364,6 +391,46 @@ service cloud.firestore {
         );
 
       allow update, delete: if isValidId(activityId) && isAdmin();
+    }
+
+    // 7. Advocate Document Lifecycle Tracker (Legal Briefs, Contracts, Court Filings)
+    match /advocateDocuments/{docId} {
+      allow get: if isVerifiedEmail() && isValidId(docId) && (isAdmin() || existing().ownerUid == request.auth.uid);
+      allow list: if isVerifiedEmail() && (isBootstrapAdmin() || resource.data.ownerUid == request.auth.uid);
+
+      allow create: if isVerifiedEmail() &&
+        isValidId(docId) &&
+        isValidAdvocateDocument(incoming(), docId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (incoming().ownerUid == request.auth.uid && ownsAdvocateSeat(incoming().advocateId))
+        );
+
+      allow update: if isVerifiedEmail() &&
+        isValidId(docId) &&
+        isValidAdvocateDocument(incoming(), docId) &&
+        incoming().docId == existing().docId &&
+        incoming().advocateId == existing().advocateId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            existing().ownerUid == request.auth.uid &&
+            existing().stage != 'Filed & Served' &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'matterReference', 'title', 'docType', 'stage', 'progressPercent',
+              'urgency', 'dueDate', 'notes', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerifiedEmail() && isValidId(docId) && (
+        isAdmin() || (existing().ownerUid == request.auth.uid && existing().stage != 'Filed & Served')
+      );
     }
   }
 }

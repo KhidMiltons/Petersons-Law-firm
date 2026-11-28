@@ -125,12 +125,15 @@ export type AdvocateRequestType =
 
 export type AdvocateRequestStatus = 'pending' | 'approved' | 'rejected';
 
+export type CaseUrgency = 'low' | 'medium' | 'high' | 'critical';
+
 export type CourtHearingType =
   | 'Hearing'
   | 'Mention'
   | 'Ruling'
   | 'Arbitration'
-  | 'Case Management';
+  | 'Case Management'
+  | 'Filing Deadline';
 
 export type CourtDateStatus = 'scheduled' | 'heard' | 'adjourned' | 'settled';
 
@@ -139,7 +142,33 @@ export type AdvocateActivityCategory =
   | 'court_appearance'
   | 'request_submitted'
   | 'pleading_filed'
-  | 'client_conference';
+  | 'client_conference'
+  | 'document_update';
+
+export type DocumentCategory = 'Legal Brief' | 'Contract' | 'Court Filing';
+
+export type DocumentLifecycleStage =
+  | 'Drafting'
+  | 'Partner Review'
+  | 'Client Sign-Off'
+  | 'CTS Filing'
+  | 'Filed & Served';
+
+export const DOCUMENT_STAGES: DocumentLifecycleStage[] = [
+  'Drafting',
+  'Partner Review',
+  'Client Sign-Off',
+  'CTS Filing',
+  'Filed & Served',
+];
+
+export const DOCUMENT_STAGE_PROGRESS: Record<DocumentLifecycleStage, number> = {
+  Drafting: 20,
+  'Partner Review': 40,
+  'Client Sign-Off': 60,
+  'CTS Filing': 80,
+  'Filed & Served': 100,
+};
 
 export interface AdvocatePublicProfileDoc {
   advocateId: string;
@@ -194,6 +223,7 @@ export interface AdvocateCourtDateDoc {
   hearingTime: string;
   hearingType: CourtHearingType;
   status: CourtDateStatus;
+  urgency?: CaseUrgency;
   notes: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
@@ -209,6 +239,23 @@ export interface AdvocateActivityDoc {
   description: string;
   matterReference: string;
   createdAt?: Timestamp;
+}
+
+export interface AdvocateDocumentDoc {
+  docId: string;
+  advocateId: string;
+  advocateName: string;
+  ownerUid: string;
+  matterReference: string;
+  title: string;
+  docType: DocumentCategory;
+  stage: DocumentLifecycleStage;
+  progressPercent: number;
+  urgency: CaseUrgency;
+  dueDate: string;
+  notes: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
 }
 
 export function sanitizeDocumentId(raw: string, fallbackPrefix = 'item'): string {
