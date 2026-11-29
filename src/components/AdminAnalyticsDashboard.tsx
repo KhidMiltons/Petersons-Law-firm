@@ -43,6 +43,7 @@ import {
   type DocumentCategory,
   type DocumentLifecycleStage,
 } from '../firebase';
+import { UrgentCourtAlertsWidget } from './UrgentCourtAlertsWidget';
 
 export type AdminDashboardSection = 'analytics' | 'documents' | 'calendar';
 
@@ -600,10 +601,32 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
     return Math.round(sum / filteredDocuments.length);
   }, [filteredDocuments]);
 
-  // ==================== VIEW 1: RECHARTS GRAPHICAL ANALYTICS OVERVIEW ====================
-  if (section === 'analytics') {
-    return (
-      <div className="space-y-6">
+  const handleInspectDateOnCalendar = (isoDate: string) => {
+    const d = new Date(`${isoDate}T00:00:00`);
+    if (!Number.isNaN(d.getTime())) {
+      setCalendarMonth(new Date(d.getFullYear(), d.getMonth(), 1));
+    }
+    setSelectedDayIso(isoDate);
+    onNavigateSection?.('calendar');
+  };
+
+  const monthLabel = calendarMonth.toLocaleDateString('en-KE', {
+    month: 'long',
+    year: 'numeric',
+  });
+
+  return (
+    <div className="space-y-6">
+      <UrgentCourtAlertsWidget
+        courtDates={courtDates}
+        advocateFilter={advocateFilter}
+        searchFilter={searchFilter}
+        onInspectDateOnCalendar={handleInspectDateOnCalendar}
+      />
+
+      {/* ==================== VIEW 1: RECHARTS GRAPHICAL ANALYTICS OVERVIEW ==================== */}
+      {section === 'analytics' && (
+        <div className="space-y-6">
         {hasMinimalData && (
           <div className="p-5 rounded-2xl bg-white dark:bg-[#111826] border border-[#C5A880]/45 flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="space-y-1">
@@ -932,15 +955,13 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
             </div>
           </div>
         )}
-      </div>
-    );
-  }
+        </div>
+      )}
 
-  // ==================== VIEW 2: DOCUMENT LIFECYCLE TRACKER ====================
-  if (section === 'documents') {
-    return (
-      <div className="space-y-6">
-        {/* Controls & Filters Row */}
+      {/* ==================== VIEW 2: DOCUMENT LIFECYCLE TRACKER ==================== */}
+      {section === 'documents' && (
+        <div className="space-y-6">
+          {/* Controls & Filters Row */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             {(['all', ...DOC_CATEGORIES] as const).map((cat) => (
@@ -1264,19 +1285,13 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
             ))}
           </div>
         )}
-      </div>
-    );
-  }
+        </div>
+      )}
 
-  // ==================== VIEW 3: URGENCY-CODED COURT CALENDAR ====================
-  const monthLabel = calendarMonth.toLocaleDateString('en-KE', {
-    month: 'long',
-    year: 'numeric',
-  });
-
-  return (
-    <div className="space-y-6">
-      {/* Top Calendar Controls & Urgency Legend */}
+      {/* ==================== VIEW 3: URGENCY-CODED COURT CALENDAR ==================== */}
+      {section === 'calendar' && (
+        <div className="space-y-6">
+          {/* Top Calendar Controls & Urgency Legend */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex items-center rounded-xl bg-white dark:bg-[#111826] border border-[#E4DCCF] dark:border-[#222D43] p-1">
@@ -1713,6 +1728,8 @@ export const AdminAnalyticsDashboard: React.FC<AdminAnalyticsDashboardProps> = (
           </div>
         </div>
       </div>
+        </div>
+      )}
     </div>
   );
 };
