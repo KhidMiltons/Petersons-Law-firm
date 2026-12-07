@@ -1,3 +1,5 @@
+import managingPartnerPortrait from '../assets/images/portrait_managing_partner_1793735491956.jpg';
+
 export interface Advocate {
   id: string;
   name: string;
@@ -246,7 +248,7 @@ export const ADVOCATES: Advocate[] = [
     specialties: ["International Commercial Arbitration", "Sovereign Debt & Cross-Border Disputes", "Banking & Structured Finance", "Constitutional Jurisprudence"],
     email: "m.angwenyi@paalawkenya.com",
     phone: "+254 (0) 20 271 8841",
-    image: "/src/assets/images/portrait_managing_partner_1793735491956.jpg",
+    image: managingPartnerPortrait,
     rollNumber: "P.105/8941/98",
   },
   {
