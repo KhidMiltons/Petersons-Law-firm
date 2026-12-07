@@ -386,7 +386,8 @@ export function onAuthStateChanged(
       callback(null);
       return;
     }
-    void toPortalUser(session.user)
+    void Promise.resolve()
+      .then(() => toPortalUser(session.user))
       .then((user) => {
         cachedUser = user;
         callback(user);
