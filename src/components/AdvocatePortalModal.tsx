@@ -23,7 +23,7 @@ import {
   FolderKanban,
   CalendarDays,
 } from 'lucide-react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import { onAuthStateChanged, type PortalUser as User } from '../firebase';
 import {
   collection,
   doc,
@@ -37,7 +37,7 @@ import {
   where,
   writeBatch,
   type Timestamp,
-} from 'firebase/firestore';
+} from '../firebase';
 import { ADVOCATES } from '../data/firmData';
 import {
   auth,
