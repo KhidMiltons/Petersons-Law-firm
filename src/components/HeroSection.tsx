@@ -1,4 +1,5 @@
 import React from 'react';
+import heroChambersImage from '../assets/images/hero_law_chambers_1793735491210.jpg';
 import { ArrowRight, ShieldCheck } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -15,7 +16,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onOpenConsultation, on
       {/* Background Hero Image with Measured Gradient Scrim */}
       <div className="absolute inset-0 z-0">
         <img
-          src="/src/assets/images/hero_law_chambers_1793735491210.jpg"
+          src={heroChambersImage}
           alt="Petersons Angwenyi &amp; Associates Advocates Chambers Boardroom Nairobi"
           referrerPolicy="no-referrer"
           className="w-full h-full object-cover object-center scale-105 animate-subtleZoom opacity-35"
