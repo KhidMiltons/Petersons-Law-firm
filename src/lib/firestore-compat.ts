@@ -216,7 +216,7 @@ function snapshotForRows(collectionName: string, rows: Array<Record<string, unkn
 }
 
 export async function getDoc(reference: ReturnType<typeof doc>) {
-  const client = requireSupabase();
+  const client: any = requireSupabase();
   if (reference.collectionName === 'admins') {
     const { data, error } = await client
       .from('profiles')
@@ -252,10 +252,11 @@ export async function setDoc(
   _options?: { merge?: boolean }
 ): Promise<void> {
   if (reference.collectionName === 'admins') return;
+  const client: any = requireSupabase();
   const config = configFor(reference.collectionName);
   const row = toDatabaseRow(reference.collectionName, payload);
   row[config.primaryKey] = reference.id;
-  const { error } = await requireSupabase()
+  const { error } = await client
     .from(config.table)
     .upsert(row, { onConflict: config.primaryKey });
   if (error) throw error;
@@ -268,10 +269,11 @@ export async function updateDoc(
   if (reference.collectionName === 'admins') {
     throw new Error('Admin roles are managed in the secure Supabase control plane.');
   }
+  const client: any = requireSupabase();
   const config = configFor(reference.collectionName);
   const row = toDatabaseRow(reference.collectionName, payload);
   delete row[config.primaryKey];
-  const { error } = await requireSupabase()
+  const { error } = await client
     .from(config.table)
     .update(row)
     .eq(config.primaryKey, reference.id);
@@ -279,9 +281,10 @@ export async function updateDoc(
 }
 
 export async function deleteDoc(reference: ReturnType<typeof doc>): Promise<void> {
+  const client: any = requireSupabase();
   const config = configFor(reference.collectionName);
   if (config.virtualAdmin) throw new Error('Admin records cannot be deleted from the portal adapter.');
-  const { error } = await requireSupabase()
+  const { error } = await client
     .from(config.table)
     .delete()
     .eq(config.primaryKey, reference.id);
@@ -293,7 +296,7 @@ export function onSnapshot(
   onNext: (snapshot: ReturnType<typeof snapshotForRows>) => void,
   onError?: (error: unknown) => void
 ) {
-  const client = requireSupabase();
+  const client: any = requireSupabase();
   const config = configFor(reference.collectionName);
   let disposed = false;
   let refreshQueued = false;
