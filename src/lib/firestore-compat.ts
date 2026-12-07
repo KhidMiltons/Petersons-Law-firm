@@ -68,6 +68,7 @@ const FIELD_MAP: Record<string, string> = {
   advocateId: 'advocate_id',
   ownerUid: 'owner_uid',
   advocateName: 'advocate_name',
+  role: 'role_title',
   requestId: 'id',
   courtDateId: 'id',
   activityId: 'id',
@@ -145,6 +146,7 @@ function fromDatabaseRow(collectionName: string, row: Record<string, unknown>) {
     let key = reverseFieldMap[column] ?? snakeToCamel(column);
     if (column === config.primaryKey) key = config.idField;
     if (column === 'id' && collectionName === 'advocatePublicProfiles') key = 'advocateId';
+    if (column === 'role_title' && collectionName === 'advocatePublicProfiles') key = 'role';
     if (column === 'advocate_id' && collectionName === 'advocatePrivateProfiles') key = 'advocateId';
 
     if (key === 'ownerUid') {
