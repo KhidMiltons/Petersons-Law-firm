@@ -28,6 +28,8 @@ export async function registerClient(input: {
   password: string;
   fullName: string;
   phone?: string;
+  organizationName?: string;
+  contactRole?: string;
 }) {
   return requireSupabase().auth.signUp({
     email: input.email.trim().toLowerCase(),
@@ -36,6 +38,8 @@ export async function registerClient(input: {
       data: {
         full_name: input.fullName.trim(),
         phone: input.phone?.trim() ?? '',
+        organization_name: input.organizationName?.trim() ?? '',
+        contact_role: input.contactRole?.trim() ?? '',
       },
     },
   });
