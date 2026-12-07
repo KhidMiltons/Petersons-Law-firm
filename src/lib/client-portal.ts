@@ -21,8 +21,8 @@ const formatBytes = (value: number | null | undefined) => {
 };
 
 function mapDocument(row: any): MatterDocument {
-  const category = ['Pleadings', 'Judicial Order', 'Submissions', 'Evidence'].includes(row.category)
-    ? row.category
+  const category: MatterDocument['category'] = (['Pleadings', 'Judicial Order', 'Submissions', 'Evidence'] as const).includes(row.category)
+    ? row.category as MatterDocument['category']
     : 'Pleadings';
   return {
     name: row.file_name,
@@ -39,7 +39,7 @@ function mapDocument(row: any): MatterDocument {
 export async function loadClientPortalMatters(userId: string): Promise<ClientMatter[]> {
   const client: any = requireSupabase();
   const [{ data: profile, error: profileError }, { data: matters, error: matterError }] = await Promise.all([
-    client.from('profiles').select('full_name,email').eq('id', userId).single(),
+    client.from('profiles').select('full_name,email,organization_name').eq('id', userId).single(),
     client.from('matters').select('*').eq('client_id', userId).order('updated_at', { ascending: false }),
   ]);
 
@@ -108,7 +108,7 @@ export async function loadClientPortalMatters(userId: string): Promise<ClientMat
 
     return {
       reference: matter.reference,
-      clientEntity: profile.full_name || profile.email || 'Client',
+      clientEntity: profile.organization_name || profile.full_name || profile.email || 'Client',
       caseTitle: matter.title,
       forum: matter.forum || 'Not recorded',
       ctsNumber: matter.cts_number || '',
