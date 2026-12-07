@@ -562,10 +562,14 @@ export type Database = {
       matters: {
         Row: {
           assigned_advocate_id: string | null
+          bench: string
+          cause_list_no: string
           client_id: string
           created_at: string
           created_by: string | null
+          cts_number: string
           description: string
+          forum: string
           id: string
           next_hearing_at: string | null
           opened_at: string
@@ -573,14 +577,19 @@ export type Database = {
           status: string
           title: string
           updated_at: string
+          virtual_court_room: string
         }
         ComputedFields: never
         Insert: {
           assigned_advocate_id?: string | null
+          bench?: string
+          cause_list_no?: string
           client_id: string
           created_at?: string
           created_by?: string | null
+          cts_number?: string
           description?: string
+          forum?: string
           id?: string
           next_hearing_at?: string | null
           opened_at?: string
@@ -588,13 +597,18 @@ export type Database = {
           status?: string
           title: string
           updated_at?: string
+          virtual_court_room?: string
         }
         Update: {
           assigned_advocate_id?: string | null
+          bench?: string
+          cause_list_no?: string
           client_id?: string
           created_at?: string
           created_by?: string | null
+          cts_number?: string
           description?: string
+          forum?: string
           id?: string
           next_hearing_at?: string | null
           opened_at?: string
@@ -602,6 +616,7 @@ export type Database = {
           status?: string
           title?: string
           updated_at?: string
+          virtual_court_room?: string
         }
         Relationships: [
           {
@@ -631,10 +646,12 @@ export type Database = {
         Row: {
           account_status: string
           avatar_path: string | null
+          contact_role: string
           created_at: string
           email: string | null
           full_name: string
           id: string
+          organization_name: string
           phone: string | null
           role: string
           updated_at: string
@@ -643,10 +660,12 @@ export type Database = {
         Insert: {
           account_status?: string
           avatar_path?: string | null
+          contact_role?: string
           created_at?: string
           email?: string | null
           full_name?: string
           id: string
+          organization_name?: string
           phone?: string | null
           role?: string
           updated_at?: string
@@ -654,10 +673,12 @@ export type Database = {
         Update: {
           account_status?: string
           avatar_path?: string | null
+          contact_role?: string
           created_at?: string
           email?: string | null
           full_name?: string
           id?: string
+          organization_name?: string
           phone?: string | null
           role?: string
           updated_at?: string
