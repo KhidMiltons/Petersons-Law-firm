@@ -17,6 +17,7 @@ export type Database = {
       advocate_activities: {
         Row: {
           advocate_id: string
+          advocate_name: string
           category: string
           created_at: string
           description: string
@@ -28,6 +29,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           advocate_id: string
+          advocate_name?: string
           category: string
           created_at?: string
           description: string
@@ -38,6 +40,7 @@ export type Database = {
         }
         Update: {
           advocate_id?: string
+          advocate_name?: string
           category?: string
           created_at?: string
           description?: string
@@ -66,6 +69,7 @@ export type Database = {
       advocate_court_dates: {
         Row: {
           advocate_id: string
+          advocate_name: string
           case_title: string
           court_forum: string
           court_room: string
@@ -85,6 +89,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           advocate_id: string
+          advocate_name?: string
           case_title: string
           court_forum: string
           court_room?: string
@@ -103,6 +108,7 @@ export type Database = {
         }
         Update: {
           advocate_id?: string
+          advocate_name?: string
           case_title?: string
           court_forum?: string
           court_room?: string
@@ -146,6 +152,7 @@ export type Database = {
       advocate_documents: {
         Row: {
           advocate_id: string
+          advocate_name: string
           created_at: string
           doc_type: string
           due_date: string | null
@@ -164,6 +171,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           advocate_id: string
+          advocate_name?: string
           created_at?: string
           doc_type: string
           due_date?: string | null
@@ -181,6 +189,7 @@ export type Database = {
         }
         Update: {
           advocate_id?: string
+          advocate_name?: string
           created_at?: string
           doc_type?: string
           due_date?: string | null
@@ -321,6 +330,7 @@ export type Database = {
         Row: {
           admin_note: string
           advocate_id: string
+          advocate_name: string
           created_at: string
           details: string
           id: string
@@ -337,6 +347,7 @@ export type Database = {
         Insert: {
           admin_note?: string
           advocate_id: string
+          advocate_name?: string
           created_at?: string
           details: string
           id: string
@@ -352,6 +363,7 @@ export type Database = {
         Update: {
           admin_note?: string
           advocate_id?: string
+          advocate_name?: string
           created_at?: string
           details?: string
           id?: string
