@@ -31,7 +31,7 @@ export type Database = {
           category: string
           created_at?: string
           description: string
-          id?: string
+          id: string
           matter_reference?: string
           owner_uid: string
           title: string
@@ -92,7 +92,7 @@ export type Database = {
           hearing_date: string
           hearing_time?: string
           hearing_type: string
-          id?: string
+          id: string
           matter_id?: string | null
           matter_reference?: string
           notes?: string
@@ -167,7 +167,7 @@ export type Database = {
           created_at?: string
           doc_type: string
           due_date?: string | null
-          id?: string
+          id: string
           matter_id?: string | null
           matter_reference?: string
           notes?: string
@@ -283,7 +283,7 @@ export type Database = {
           availability_status?: string
           bio?: string
           credentials?: string
-          id?: string
+          id: string
           is_public_directory?: boolean
           name: string
           owner_uid?: string | null
@@ -328,6 +328,7 @@ export type Database = {
           proposed_changes_summary: string
           request_type: string
           reviewed_by: string | null
+          reviewed_by_email: string
           status: string
           subject: string
           updated_at: string
@@ -338,11 +339,12 @@ export type Database = {
           advocate_id: string
           created_at?: string
           details: string
-          id?: string
+          id: string
           owner_uid: string
           proposed_changes_summary?: string
           request_type: string
           reviewed_by?: string | null
+          reviewed_by_email?: string
           status?: string
           subject: string
           updated_at?: string
@@ -357,6 +359,7 @@ export type Database = {
           proposed_changes_summary?: string
           request_type?: string
           reviewed_by?: string | null
+          reviewed_by_email?: string
           status?: string
           subject?: string
           updated_at?: string
