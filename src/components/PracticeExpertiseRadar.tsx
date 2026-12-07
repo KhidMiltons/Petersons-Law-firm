@@ -307,10 +307,8 @@ export const PracticeExpertiseRadar: React.FC<PracticeExpertiseRadarProps> = ({
     root
       .select<SVGPathElement>('path.radar-area')
       .datum(radarItems)
-      .transition()
-      .duration(hasEnteredView ? 700 : 0)
-      .ease(d3.easeCubicOut)
-      .attr('d', radarLine);
+      
+.attr('d', radarLine);
 
     // Update vertex nodes
     const nodesGroup = root.select<SVGGElement>('g.radar-nodes');
@@ -362,10 +360,8 @@ export const PracticeExpertiseRadar: React.FC<PracticeExpertiseRadarProps> = ({
       });
 
     nodeMerged
-      .transition()
-      .duration(hasEnteredView ? 700 : 0)
-      .ease(d3.easeCubicOut)
-      .attr('transform', (d, i) => {
+      
+.attr('transform', (d, i) => {
         const dist = rScale(hasEnteredView ? d.score : 0);
         const angle = i * angleSlice - Math.PI / 2;
         return `translate(${Math.cos(angle) * dist}, ${Math.sin(angle) * dist})`;
@@ -373,16 +369,14 @@ export const PracticeExpertiseRadar: React.FC<PracticeExpertiseRadarProps> = ({
 
     nodeMerged
       .select<SVGCircleElement>('circle.node-halo')
-      .transition()
-      .duration(220)
-      .attr('r', (d) => (d.practiceId === effectiveSectorId ? 13 : 9))
+      
+.attr('r', (d) => (d.practiceId === effectiveSectorId ? 13 : 9))
       .attr('fill-opacity', (d) => (d.practiceId === effectiveSectorId ? 0.28 : 0));
 
     nodeMerged
       .select<SVGCircleElement>('circle.node-dot')
-      .transition()
-      .duration(220)
-      .attr('r', (d) => (d.practiceId === effectiveSectorId ? 6.5 : 4.5))
+      
+.attr('r', (d) => (d.practiceId === effectiveSectorId ? 6.5 : 4.5))
       .attr('fill', (d) => (d.practiceId === effectiveSectorId ? '#F3E2C8' : '#C5A880'));
 
     // Update axis labels + numeric score chips around perimeter
