@@ -1,4 +1,6 @@
 import React from 'react';
+import managingPartnerPortrait from '../assets/images/portrait_managing_partner_1793735491956.jpg';
+import firmLibraryImage from '../assets/images/firm_library_chambers_1793735492639.jpg';
 import { Award, BookOpen, ShieldCheck, ArrowRight, Mail, Phone } from 'lucide-react';
 import { ADVOCATES } from '../data/firmData';
 import { useLanguage } from '../context/LanguageContext';
@@ -38,7 +40,7 @@ export const ChambersLeadership: React.FC<ChambersLeadershipProps> = ({ onOpenCo
           {/* Portrait Column */}
           <div className="lg:col-span-5 relative min-h-[460px] lg:min-h-full">
             <img
-              src={managingPartner.image || "/src/assets/images/portrait_managing_partner_1793735491956.jpg"}
+              src={managingPartner.image || managingPartnerPortrait}
               alt={managingPartner.name}
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover object-top"
@@ -170,7 +172,7 @@ export const ChambersLeadership: React.FC<ChambersLeadershipProps> = ({ onOpenCo
           {/* Law Library & Chambers Standards Banner */}
           <div className="relative rounded-3xl border border-[#1E293E] overflow-hidden min-h-[340px] flex flex-col justify-end p-8 bg-[#0C121D]">
             <img
-              src="/src/assets/images/firm_library_chambers_1793735492639.jpg"
+              src={firmLibraryImage}
               alt="Petersons Angwenyi and Associates Law Library and Jurisprudence Study"
               referrerPolicy="no-referrer"
               className="absolute inset-0 w-full h-full object-cover object-center opacity-40 hover:scale-105 transition-transform duration-700"
