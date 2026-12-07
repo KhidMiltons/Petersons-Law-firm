@@ -1,4 +1,5 @@
 import React from 'react';
+import nairobiSkylineImage from '../assets/images/nairobi_commercial_skyline_1793735492873.jpg';
 import { MapPin, Phone, Mail, Clock, ShieldCheck, ArrowRight, ExternalLink } from 'lucide-react';
 import { FIRM_DETAILS } from '../data/firmData';
 import { useLanguage } from '../context/LanguageContext';
@@ -101,7 +102,7 @@ export const NairobiChambers: React.FC<NairobiChambersProps> = ({ onOpenConsulta
           {/* Right Column: Visual Nairobi Skyline & Interactive Map Mock */}
           <div className="lg:col-span-6 relative rounded-3xl border border-[#1E293E] overflow-hidden min-h-[460px] flex flex-col justify-end p-8 bg-[#0D1420]">
             <img
-              src="/src/assets/images/nairobi_commercial_skyline_1793735492873.jpg"
+              src={nairobiSkylineImage}
               alt="Nairobi Upper Hill Skyline and Financial District at Sunset"
               referrerPolicy="no-referrer"
               className="absolute inset-0 w-full h-full object-cover object-center"
