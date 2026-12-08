@@ -323,7 +323,7 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
 
           {/* Modal Body: Login View vs. Authenticated Portal */}
           {!isAuthenticated ? (
-            /* ================= VIEW 1: MOCK AUTHENTICATION CHECK ================= */
+            /* ================= VIEW 1: SUPABASE CLIENT AUTHENTICATION ================= */
             <div className="p-5 sm:p-8 overflow-y-auto space-y-6">
               
               {/* Security Shield Banner */}
@@ -333,72 +333,13 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
                   <div>
                     <span className="font-semibold text-white block">Statutory Advocate-Client Confidentiality Gate</span>
                     <span className="text-[#8C98AE] text-[11px]">
-                      Access to unredacted court pleadings, arbitral memorials, timeline stages, and status notifications is restricted to instructed corporate counsel.
+                      Sign in with the email and password issued for your client account. Access is limited by your account status and matter permissions.
                     </span>
                   </div>
                 </div>
                 <span className="hidden md:inline font-mono text-[11px] text-[#C5A880] shrink-0">
-                  FIDO2 / TLS 1.3
+                  SUPABASE AUTH
                 </span>
-              </div>
-
-              {/* Dedicated High-Security Biometric Passkey Gate (Web Authentication API) */}
-              <div className="p-4 rounded-xl bg-gradient-to-r from-[#152033] via-[#10192A] to-[#152033] border border-[#C5A880]/50 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-lg shadow-[#C5A880]/5">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-11 h-11 rounded-xl bg-[#C5A880]/15 border border-[#C5A880]/40 flex items-center justify-center text-[#DFBE82] shrink-0">
-                    <Fingerprint className="w-6 h-6 text-[#C5A880] animate-pulse" />
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-[#C5A880]">
-                      <span className="flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-                        <span>Web Authentication API</span>
-                      </span>
-                      <span>·</span>
-                      <span className="text-emerald-400">KICA § 83B Passkey</span>
-                      {activeOfficerPasskeys.length > 0 && (
-                        <>
-                          <span>·</span>
-                          <span className="text-emerald-300 font-bold bg-emerald-950/80 px-1.5 py-0.2 rounded border border-emerald-500/40">
-                            {activeOfficerPasskeys.length} Key Enrolled
-                          </span>
-                        </>
-                      )}
-                    </div>
-                    <span className="font-semibold text-white block text-sm">
-                      {activeOfficerPasskeys.length > 0 
-                        ? `Enrolled Passkey: ${activeOfficerPasskeys[0].nickname}`
-                        : 'Corporate Biometric Verification Enclave'}
-                    </span>
-                    <span className="text-[#9BA9BE] text-xs block">
-                      {activeOfficerPasskeys.length > 0
-                        ? `1-Tap sign-in with ${activeOfficerPasskeys[0].deviceType === 'fingerprint' ? 'Fingerprint (Touch ID)' : activeOfficerPasskeys[0].deviceType === 'faceid' ? 'Facial Recognition' : 'FIDO2 Security Key'}.`
-                        : 'High-security hardware authentication via Touch ID, Face ID, Windows Hello, or FIDO2 Security Token.'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => setAuthError('Passkey registration is not enabled yet. Please use your client email and password.')}
-                    className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#121927] hover:bg-[#1A2538] text-[#C5A880] hover:text-white border border-[#C5A880]/40 hover:border-[#C5A880] text-xs font-semibold transition-all shadow-sm group"
-                    title="Enroll a new hardware biometric key (Touch ID, Windows Hello, YubiKey) using WebAuthn API"
-                  >
-                    <Plus className="w-3.5 h-3.5 text-[#C5A880] group-hover:scale-110 transition-transform" />
-                    <span>Register Key</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleBiometricAuth}
-                    className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#C5A880] to-[#E4C999] hover:brightness-110 text-[#0A0E17] font-bold text-xs uppercase tracking-wider transition-all shadow-md group"
-                    title="Authenticate instantly using hardware biometric enclave"
-                  >
-                    <Fingerprint className="w-4 h-4 text-[#0A0E17] group-hover:scale-110 transition-transform" />
-                    <span>{activeOfficerPasskeys.length > 0 ? 'Sign In with Passkey' : 'Verify with Biometrics'}</span>
-                  </button>
-                </div>
               </div>
 
               <form onSubmit={handleAuthenticate} className="space-y-4 pt-2">
