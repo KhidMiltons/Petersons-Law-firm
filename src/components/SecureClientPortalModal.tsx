@@ -8,7 +8,7 @@ import {
   CheckCheck, Landmark, AlertTriangle, ExternalLink, ArrowUpRight,
   Key, Cpu, Usb, ScanFace, Trash2, Plus, Shield
 } from 'lucide-react';
-import { MOCK_CLIENT_MATTERS, ClientMatter, MatterDocument, MatterChronologyStep } from '../data/firmData';
+import { ClientMatter, MatterDocument, MatterChronologyStep } from '../data/firmData';
 import { getClientMatterDocumentUrl, loadClientPortalMatters } from '../lib/client-portal';
 import { signInWithEmail, getPortalProfile, signOutPortal, type PortalProfile } from '../lib/auth';
 import { useLanguage } from '../context/LanguageContext';
@@ -381,7 +381,7 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
                 <div className="flex items-center gap-2 shrink-0 flex-wrap">
                   <button
                     type="button"
-                    onClick={() => setIsRegisterModalOpen(true)}
+                    onClick={() => setAuthError('Passkey registration is not enabled yet. Please use your client email and password.')}
                     className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#121927] hover:bg-[#1A2538] text-[#C5A880] hover:text-white border border-[#C5A880]/40 hover:border-[#C5A880] text-xs font-semibold transition-all shadow-sm group"
                     title="Enroll a new hardware biometric key (Touch ID, Windows Hello, YubiKey) using WebAuthn API"
                   >
@@ -1082,7 +1082,7 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
                       </div>
 
                       <button
-                        onClick={() => setIsRegisterModalOpen(true)}
+                        onClick={() => setAuthError('Passkey registration is not enabled yet. Please use your client email and password.')}
                         className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#C5A880] to-[#DFBE82] text-[#0A0E17] font-bold text-xs uppercase tracking-wider hover:brightness-110 shadow-lg shadow-[#C5A880]/20 transition-all shrink-0"
                       >
                         <Plus className="w-4 h-4" />
@@ -1135,7 +1135,7 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
                           Enrolling a Touch ID, Windows Hello, or YubiKey passkey enables high-security biometric sign-ins without entering SMS tokens or passwords.
                         </p>
                         <button
-                          onClick={() => setIsRegisterModalOpen(true)}
+                          onClick={() => setAuthError('Passkey registration is not enabled yet. Please use your client email and password.')}
                           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#C5A880] text-[#0A0E17] font-bold text-xs hover:brightness-110 transition-all"
                         >
                           <Plus className="w-4 h-4" />
