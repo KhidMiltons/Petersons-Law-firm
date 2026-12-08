@@ -58,12 +58,21 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [verificationStep, setVerificationStep] = useState<string>('');
+  // Legacy passkey screens are retained in code but disabled until server-backed WebAuthn is implemented.
+  const [isBiometricModalOpen, setIsBiometricModalOpen] = useState(false);
+  const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
+  const registeredPasskeys: WebAuthnPasskey[] = [];
+  const activeOfficerPasskeys: WebAuthnPasskey[] = [];
+  const setRegisteredPasskeys = (_keys: WebAuthnPasskey[]) => {};
+  const handleBiometricAuth = () => setAuthError('Passkey sign-in is not enabled yet. Please use your client email and password.');
+  const handleBiometricSuccess = () => setIsBiometricModalOpen(false);
 
   const activeDemoAccount = useMemo(() => ({
     email: authenticatedProfile?.email || email,
     officer: authenticatedProfile?.full_name || 'Signed-in client',
     entity: authenticatedProfile?.organization_name || authenticatedProfile?.full_name || 'Client account',
     role: authenticatedProfile?.contact_role || authenticatedProfile?.role || 'Client',
+    docket: '',
   }), [authenticatedProfile, email]);
 
   // Portal Navigation Tabs: 'documents' | 'timeline' | 'notifications' | 'security'
@@ -575,23 +584,7 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
                     )}
                   </button>
 
-                  {/* Tab 4: Biometric Passkeys (WebAuthn / FIDO2) */}
-                  <button
-                    onClick={() => setActiveTab('security')}
-                    className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium transition-all ${
-                      activeTab === 'security'
-                        ? 'bg-[#C5A880] text-[#0A0E17] font-bold shadow-md shadow-[#C5A880]/15'
-                        : 'bg-[#111724] text-[#A6B4CD] hover:text-white border border-[#1E2A3E]'
-                    }`}
-                  >
-                    <Key className="w-4 h-4" />
-                    <span>Biometric Passkeys</span>
-                    <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
-                      activeTab === 'security' ? 'bg-[#0A0E17] text-[#E4C999] font-bold' : 'bg-[#182338] text-[#8C98AE]'
-                    }`}>
-                      {activeOfficerPasskeys.length}
-                    </span>
-                  </button>
+
                 </div>
 
                 {activeTab === 'notifications' && unreadCount > 0 && (
@@ -1065,7 +1058,7 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
               )}
 
               {/* TAB 4: BIOMETRIC PASSKEYS & FIDO2 HARDWARE MANAGEMENT */}
-              {activeTab === 'security' && (
+              {false && activeTab === 'security' && (
                 <div className="space-y-6">
                   {/* Security Overview & Action Header */}
                   <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-[#111726] via-[#141C2E] to-[#111726] border border-[#233149] shadow-xl">
