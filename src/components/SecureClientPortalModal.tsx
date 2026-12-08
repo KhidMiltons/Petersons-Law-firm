@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { 
   X, Lock, ShieldCheck, FileText, CheckCircle2, Clock, 
   Download, Eye, ArrowRight, KeyRound, Building2, Fingerprint, 
