@@ -31,6 +31,9 @@ jobs:
       - name: Install dependencies
         run: npm install --legacy-peer-deps
 
+      - name: Install missing Recharts peer dependency
+        run: npm install react-is@^19 --legacy-peer-deps
+
       - name: Build migration branch
         env:
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
