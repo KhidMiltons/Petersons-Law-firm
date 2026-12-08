@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   X, Lock, ShieldCheck, FileText, CheckCircle2, Clock, 
   Download, Eye, ArrowRight, KeyRound, Building2, Fingerprint, 
@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { ClientMatter, MatterDocument, MatterChronologyStep } from '../data/firmData';
 import { getClientMatterDocumentUrl, loadClientPortalMatters } from '../lib/client-portal';
-import { signInWithEmail, getPortalProfile, signOutPortal, type PortalProfile } from '../lib/auth';
+import { signInWithEmail, getPortalProfile, signOutPortal, onPortalAuthStateChange, type PortalProfile } from '../lib/auth';
 import { useLanguage } from '../context/LanguageContext';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
 import { BiometricVerificationModal } from './BiometricVerificationModal';
@@ -53,6 +53,7 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
   const [authenticatedProfile, setAuthenticatedProfile] = useState<PortalProfile | null>(null);
   const [clientMatters, setClientMatters] = useState<ClientMatter[]>([]);
+  const [sessionUserId, setSessionUserId] = useState<string | null>(null);
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
@@ -90,6 +91,74 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
   const [notifications, setNotifications] = useState<PortalNotification[]>(INITIAL_NOTIFICATIONS);
   const [notifFilter, setNotifFilter] = useState<'all' | 'unread' | 'document_upload' | 'case_status'>('all');
   const [timelineFilter, setTimelineFilter] = useState<'all' | 'completed' | 'active'>('all');
+
+  // Restore a previously authenticated browser session after refresh.
+  // Keep the auth callback synchronous; profile and matter requests run in a separate effect.
+  useEffect(() => {
+    const { data: { subscription } } = onPortalAuthStateChange((event, session) => {
+      if (event === 'INITIAL_SESSION') {
+        setSessionUserId(session?.user?.id ?? null);
+      } else if (event === 'SIGNED_OUT') {
+        setSessionUserId(null);
+        setIsAuthenticated(false);
+        setAuthenticatedProfile(null);
+        setClientMatters([]);
+        setActiveMatter({} as ClientMatter);
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!sessionUserId) return;
+
+    let cancelled = false;
+    const restoreClientSession = async () => {
+      setIsVerifying(true);
+      setVerificationStep('Restoring your secure client session…');
+      setAuthError(null);
+
+      try {
+        const profile = await getPortalProfile(sessionUserId);
+        if (profile.role !== 'client') {
+          throw new Error('This account is not registered as a client portal account.');
+        }
+        if (profile.account_status !== 'active') {
+          throw new Error(profile.account_status === 'suspended'
+            ? 'This account is suspended. Please contact the firm.'
+            : 'Your account is awaiting activation by the firm.');
+        }
+
+        const matters = await loadClientPortalMatters(sessionUserId);
+        if (!matters.length) {
+          throw new Error('Your account is active, but no matters have been assigned to it yet. Please contact the firm.');
+        }
+
+        if (cancelled) return;
+        setAuthenticatedProfile(profile);
+        setClientMatters(matters);
+        setActiveMatter(matters[0]);
+        setNotifications([]);
+        setActiveTab('documents');
+        setIsAuthenticated(true);
+      } catch (error) {
+        if (cancelled) return;
+        await signOutPortal();
+        setAuthError(error instanceof Error
+          ? error.message
+          : 'Your saved session could not be restored. Please sign in again.');
+      } finally {
+        if (!cancelled) {
+          setIsVerifying(false);
+          setVerificationStep('');
+        }
+      }
+    };
+
+    void restoreClientSession();
+    return () => { cancelled = true; };
+  }, [sessionUserId]);
 
   // Compute Unread Notifications Count
   const unreadCount = useMemo(() => {
