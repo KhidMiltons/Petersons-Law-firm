@@ -45,13 +45,6 @@ export async function registerClient(input: {
   });
 }
 
-export async function sendPasswordReset(email: string) {
-  const siteUrl = import.meta.env.VITE_SITE_URL || window.location.origin;
-  return requireSupabase().auth.resetPasswordForEmail(email.trim().toLowerCase(), {
-    redirectTo: siteUrl,
-  });
-}
-
 export async function signOutPortal() {
   return requireSupabase().auth.signOut();
 }
