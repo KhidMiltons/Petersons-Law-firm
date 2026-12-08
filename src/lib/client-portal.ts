@@ -25,6 +25,8 @@ function mapDocument(row: any): MatterDocument {
     ? row.category as MatterDocument['category']
     : 'Pleadings';
   return {
+    id: row.id,
+    storagePath: row.storage_path,
     name: row.file_name,
     date: formatDate(row.created_at),
     size: formatBytes(row.size_bytes),
@@ -53,7 +55,7 @@ export async function loadClientPortalMatters(userId: string): Promise<ClientMat
   )];
 
   const [documentsResult, updatesResult, messagesResult, advocatesResult] = await Promise.all([
-    client.from('matter_documents').select('*').in('matter_id', matterIds).order('created_at', { ascending: false }),
+    client.from('matter_documents').select('*').eq('client_visible', true).in('matter_id', matterIds).order('created_at', { ascending: false }),
     client.from('matter_updates').select('*').in('matter_id', matterIds).order('created_at', { ascending: true }),
     client.from('matter_messages').select('*').in('matter_id', matterIds).order('created_at', { ascending: true }),
     advocateIds.length
