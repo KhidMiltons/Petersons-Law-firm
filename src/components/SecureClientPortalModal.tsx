@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { ClientMatter, MatterDocument, MatterChronologyStep } from '../data/firmData';
 import { getClientMatterDocumentUrl, loadClientPortalMatters } from '../lib/client-portal';
-import { signInWithEmail, sendPasswordReset, getPortalProfile, signOutPortal, onPortalAuthStateChange, type PortalProfile } from '../lib/auth';
+import { signInWithEmail, getPortalProfile, signOutPortal, onPortalAuthStateChange, type PortalProfile } from '../lib/auth';
 import { useLanguage } from '../context/LanguageContext';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
 import { BiometricVerificationModal } from './BiometricVerificationModal';
@@ -57,7 +57,6 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
-  const [isResettingPassword, setIsResettingPassword] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [verificationStep, setVerificationStep] = useState<string>('');
   // Legacy passkey screens are retained in code but disabled until server-backed WebAuthn is implemented.
@@ -167,25 +166,6 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
   }, [notifications]);
 
   if (!isOpen) return null;
-
-  // Send a password-reset email using Supabase's configured site redirect.
-  const handlePasswordReset = async () => {
-    setAuthError(null);
-    if (!email.trim()) {
-      setAuthError('Enter your email address first, then choose “Forgot password?”.');
-      return;
-    }
-    setIsResettingPassword(true);
-    try {
-      const { error } = await sendPasswordReset(email);
-      if (error) throw error;
-      setAuthError('If an account exists for that email, a password-reset link has been sent. Please check your inbox and spam folder.');
-    } catch (error) {
-      setAuthError(error instanceof Error ? error.message : 'We could not send a reset link. Please contact the firm.');
-    } finally {
-      setIsResettingPassword(false);
-    }
-  };
 
   // Sign in against Supabase, then verify the server-stored profile and load only this client's matters.
   const handleAuthenticate = async (e?: React.FormEvent) => {
@@ -427,7 +407,7 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
                   </div>
                 </div>
                 <span className="hidden md:inline font-mono text-[11px] text-[#C5A880] shrink-0">
-                  SUPABASE AUTH
+                  
                 </span>
               </div>
 
@@ -477,16 +457,13 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
                   disabled={isVerifying}
                   className="w-full flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-[#D8BC91] text-[#171717] font-semibold text-sm hover:bg-[#E5CCA4] transition-colors disabled:opacity-50"
                 >
-                  <span>{isVerifying ? 'Please wait…' : 'Sign in to client portal'}</span>
+                  <span>{isVerifying ? 'Please wait…' : 'Sign in'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
 
-                <div className="flex items-center justify-between gap-3 text-[11px]">
-                  <button type="button" onClick={handlePasswordReset} disabled={isResettingPassword || isVerifying} className="text-[#E4C999] hover:text-white underline underline-offset-4 disabled:opacity-50">
-                    {isResettingPassword ? 'Sending reset link…' : 'Forgot password?'}
-                  </button>
-                  <span className="text-[#7E8D9F] text-right">Need help? Contact the firm.</span>
-                </div>
+                <p className="text-[11px] leading-relaxed text-[#7E8D9F]">
+                  If you need help accessing your account, please contact Petersons Advocates.
+                </p>
               </form>
             </div>
           ) : (
