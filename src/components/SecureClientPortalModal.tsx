@@ -320,13 +320,13 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
                 <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-[#C5A880]">
                   <span className="flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                    <span>Judiciary CTS &amp; Arbitration Registry</span>
+                    <span>Petersons Advocates · CLIENT SERVICES</span>
                   </span>
                   <span>·</span>
-                  <span className="text-emerald-400">Section 134 Privileged</span>
+                  <span className="text-emerald-400">Secure client access</span>
                 </div>
                 <h3 className="text-base sm:text-lg font-cinzel text-white font-bold tracking-wide">
-                  {isAuthenticated ? `Client Portal · ${activeMatter.clientEntity}` : 'Secure Client Portal Login'}
+                  {isAuthenticated ? `Client Portal · ${activeMatter.clientEntity}` : 'Client Portal Sign In'}
                 </h3>
               </div>
             </div>
@@ -393,16 +393,16 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
           {/* Modal Body: Login View vs. Authenticated Portal */}
           {!isAuthenticated ? (
             /* ================= VIEW 1: SUPABASE CLIENT AUTHENTICATION ================= */
-            <div className="p-5 sm:p-8 overflow-y-auto space-y-6">
+            <div className="mx-auto w-full max-w-md p-5 sm:p-8 overflow-y-auto space-y-5">
               
               {/* Security Shield Banner */}
               <div className="p-4 rounded-xl bg-gradient-to-r from-[#121B2B] to-[#141F32] border border-[#22314A] flex items-center justify-between text-xs text-[#CBD5E1]">
                 <div className="flex items-center gap-3">
                   <ShieldCheck className="w-6 h-6 text-[#C5A880] shrink-0" />
                   <div>
-                    <span className="font-semibold text-white block">Statutory Advocate-Client Confidentiality Gate</span>
+                    <span className="font-semibold text-white block">Welcome back</span>
                     <span className="text-[#8C98AE] text-[11px]">
-                      Sign in with the email and password issued for your client account. Access is limited by your account status and matter permissions.
+                      Sign in to view updates and documents for your legal matter.
                     </span>
                   </div>
                 </div>
@@ -420,14 +420,14 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
                 )}
 
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-[#BAC5D6]">Client account email</label>
+                  <label className="text-xs font-medium text-[#BAC5D6]">Email address</label>
                   <input
                     type="email"
                     autoComplete="username"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="you@example.com"
-                    className="w-full bg-[#111724] border border-[#232F46] rounded-xl px-3.5 py-3 text-sm text-white placeholder-[#5A6578] focus:outline-none focus:border-[#C5A880]"
+                    className="w-full bg-[#111724] border border-[#303B50] rounded-lg px-4 py-3 text-sm text-white placeholder-[#778399] focus:outline-none focus:ring-2 focus:ring-[#C5A880]/40 focus:border-[#C5A880]"
                     required
                   />
                 </div>
@@ -455,15 +455,14 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
                 <button
                   type="submit"
                   disabled={isVerifying}
-                  className="w-full flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-gradient-to-r from-[#C5A880] to-[#DFBE82] text-[#0A0E17] font-bold text-xs uppercase tracking-wider hover:brightness-110 shadow-lg shadow-[#C5A880]/20 transition-all disabled:opacity-50"
+                  className="w-full flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-[#D8BC91] text-[#171717] font-semibold text-sm hover:bg-[#E5CCA4] transition-colors disabled:opacity-50"
                 >
                   <span>{isVerifying ? 'Please wait…' : 'Sign in to client portal'}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
 
                 <p className="text-[11px] leading-relaxed text-[#7E8D9F]">
-                  Access is limited to active client accounts created or approved by Petersons Advocates.
-                  If you do not yet have login details, contact the firm.
+                  Your account is provided by Petersons Advocates. If you need help signing in, please contact the firm.
                 </p>
               </form>
             </div>
@@ -1311,7 +1310,7 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
           <div className="p-3.5 sm:p-4 bg-[#0F1626] border-t border-[#1E293E] flex flex-wrap items-center justify-between gap-3 text-xs text-[#8C98AE] px-5 sm:px-7">
             <span className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-[#C5A880]" />
-              <span>Republic of Kenya Law Society of Kenya (LSK) Privileged Repository · Section 134 Evidence Act (Cap 80)</span>
+              <span>Secure access for Petersons Advocates clients</span>
             </span>
             <button
               onClick={onClose}
