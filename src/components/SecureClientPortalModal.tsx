@@ -9,6 +9,7 @@ import {
   Key, Cpu, Usb, ScanFace, Trash2, Plus, Shield
 } from 'lucide-react';
 import { MOCK_CLIENT_MATTERS, ClientMatter, MatterDocument, MatterChronologyStep } from '../data/firmData';
+import { getClientMatterDocumentUrl } from '../lib/client-portal';
 import { useLanguage } from '../context/LanguageContext';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
 import { BiometricVerificationModal } from './BiometricVerificationModal';
@@ -303,10 +304,20 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
     return true;
   });
 
-  // Handle Mock Download
-  const handleDownloadDoc = (doc: MatterDocument) => {
-    setDownloadNotice(`Decrypted and downloaded certified copy: "${doc.name}"`);
-    setTimeout(() => setDownloadNotice(null), 4000);
+  // Download only a real file that has a storage path in Supabase.
+  const handleDownloadDoc = async (doc: MatterDocument) => {
+    if (!doc.storagePath) {
+      setDownloadNotice('This document does not have a secure file attached yet.');
+      return;
+    }
+
+    try {
+      const signedUrl = await getClientMatterDocumentUrl(doc.storagePath);
+      window.open(signedUrl, '_blank', 'noopener,noreferrer');
+      setDownloadNotice(`Secure document link opened: "${doc.name}"`);
+    } catch (error) {
+      setDownloadNotice(error instanceof Error ? error.message : 'Unable to open this document securely.');
+    }
   };
 
   return (
