@@ -1,6 +1,19 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
+function isRecoveryRedirect(): boolean {
+  if (typeof window === 'undefined') return false;
+
+  const query = new URLSearchParams(window.location.search);
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+
+  return (
+    query.get('type') === 'recovery' ||
+    hash.get('type') === 'recovery' ||
+    query.has('token_hash') && query.get('type') === 'recovery'
+  );
+}
+
 export const PasswordRecoveryPage: React.FC = () => {
   const [isRecovery, setIsRecovery] = useState(false);
   const [password, setPassword] = useState('');
@@ -11,16 +24,48 @@ export const PasswordRecoveryPage: React.FC = () => {
 
   useEffect(() => {
     if (!supabase) return;
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'PASSWORD_RECOVERY') setIsRecovery(true);
+
+    let mounted = true;
+    const recoveryRedirect = isRecoveryRedirect();
+
+    // Subscribe before checking the existing session so we don't miss a
+    // PASSWORD_RECOVERY event while Supabase finishes processing the callback.
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (!mounted) return;
+
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsRecovery(true);
+        setError('');
+      } else if (event === 'INITIAL_SESSION' && recoveryRedirect && session) {
+        // In PKCE redirects, the code may already have been exchanged before
+        // this component mounts. The recovery marker preserves the intent.
+        setIsRecovery(true);
+      }
     });
-    return () => subscription.unsubscribe();
+
+    // Also handle a callback whose auth event fired before this component
+    // subscribed. Only expose the form when the URL identifies a recovery
+    // flow and Supabase has established a session.
+    void supabase.auth.getSession().then(({ data, error: sessionError }) => {
+      if (!mounted) return;
+      if (sessionError) {
+        setError(sessionError.message);
+        return;
+      }
+      if (recoveryRedirect && data.session) setIsRecovery(true);
+    });
+
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError('');
     setMessage('');
+
     if (password.length < 8) {
       setError('Choose a password with at least 8 characters.');
       return;
@@ -36,12 +81,20 @@ export const PasswordRecoveryPage: React.FC = () => {
 
     setSaving(true);
     try {
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!sessionData.session) {
+        throw new Error('Your password-reset session is missing or has expired. Please request a new recovery email.');
+      }
+
       const { error: updateError } = await supabase.auth.updateUser({ password });
       if (updateError) throw updateError;
+
       setMessage('Your password has been updated successfully. You can now return to the Client Portal and sign in.');
       setPassword('');
       setConfirmPassword('');
       await supabase.auth.signOut();
+      // Keep the success message visible after signing out.
     } catch (err) {
       setError(err instanceof Error ? err.message : 'We could not update your password. Please request a new recovery email.');
     } finally {
