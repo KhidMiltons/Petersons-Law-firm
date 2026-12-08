@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { ADVOCATES, Advocate } from '../data/firmData';
 import { Mail, ArrowRight, X, Camera, RotateCcw, CheckCircle2, Briefcase, Edit3 } from 'lucide-react';
-import { collection, onSnapshot, query, where } from 'firebase/firestore';
+import { collection, onSnapshot, query, where } from '../firebase';
 import { db, type AdvocatePublicProfileDoc, type AvailabilityStatus } from '../firebase';
 import { useLanguage } from '../context/LanguageContext';
 import { ProfilePhotoCaptureModal } from './ProfilePhotoCaptureModal';
