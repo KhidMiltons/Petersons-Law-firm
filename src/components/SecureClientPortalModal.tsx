@@ -445,7 +445,18 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
 
               <form onSubmit={handleAuthenticate} className="space-y-4 pt-2">
                 {resetNotice && (
-                  <div role="status" className="p-3 bg-emerald-950/40 border border-emerald-500/30 rounded-xl text-emerald-200 text-xs leading-relaxed">{resetNotice}</div>
+                  <div role="status" className="p-3 bg-emerald-950/40 border border-emerald-500/30 rounded-xl text-emerald-200 text-xs leading-relaxed flex items-start justify-between gap-3">
+                    <span>{resetNotice}</span>
+                    <button
+                      type="button"
+                      onClick={() => setResetNotice(null)}
+                      aria-label="Dismiss password-reset message"
+                      title="Close message"
+                      className="shrink-0 rounded-md p-1 text-emerald-300 hover:bg-emerald-800/50 hover:text-white transition-colors"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
                 )}
                 {authError && (
                   <div className="p-3 bg-red-950/40 border border-red-500/40 rounded-xl text-red-200 text-xs flex items-center gap-2">
