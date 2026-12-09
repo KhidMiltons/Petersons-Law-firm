@@ -380,7 +380,16 @@ export default function App() {
         />
       </FirebaseErrorBoundary>
 
-      <PasswordRecoveryPage />
+      <PasswordRecoveryPage
+        onReturnToLogin={() => {
+          setIsClientPortalOpen(true);
+          setSubItem({
+            type: 'portal',
+            title: 'Secure Client Portal',
+            parentSection: 'portal'
+          });
+        }}
+      />
 
       {/* Floating Back to Top Action Button (appears after scrolling past Hero) */}
       <BackToTopButton />
