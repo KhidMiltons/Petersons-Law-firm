@@ -25,6 +25,7 @@ import { LegalMemoDraftModal } from './components/LegalMemoDraftModal';
 import { AdvocatePortalModal } from './components/AdvocatePortalModal';
 import { FirebaseErrorBoundary } from './components/FirebaseErrorBoundary';
 import { BackToTopButton } from './components/BackToTopButton';
+import { PasswordRecoveryPage } from './components/PasswordRecoveryPage';
 
 export default function App() {
   const [isConsultationOpen, setIsConsultationOpen] = useState(false);
@@ -378,6 +379,17 @@ export default function App() {
           preselectAdvocateId={advocatePortalPreselect}
         />
       </FirebaseErrorBoundary>
+
+      <PasswordRecoveryPage
+        onReturnToLogin={() => {
+          setIsClientPortalOpen(true);
+          setSubItem({
+            type: 'portal',
+            title: 'Secure Client Portal',
+            parentSection: 'portal'
+          });
+        }}
+      />
 
       {/* Floating Back to Top Action Button (appears after scrolling past Hero) */}
       <BackToTopButton />

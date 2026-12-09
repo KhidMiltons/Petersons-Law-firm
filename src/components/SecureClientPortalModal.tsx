@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   X, Lock, ShieldCheck, FileText, CheckCircle2, Clock, 
   Download, Eye, ArrowRight, KeyRound, Building2, Fingerprint, 
@@ -8,7 +8,10 @@ import {
   CheckCheck, Landmark, AlertTriangle, ExternalLink, ArrowUpRight,
   Key, Cpu, Usb, ScanFace, Trash2, Plus, Shield
 } from 'lucide-react';
-import { MOCK_CLIENT_MATTERS, ClientMatter, MatterDocument, MatterChronologyStep } from '../data/firmData';
+import { ClientMatter, MatterDocument, MatterChronologyStep } from '../data/firmData';
+import { getClientMatterDocumentUrl, loadClientPortalMatters } from '../lib/client-portal';
+import { signInWithEmail, getPortalProfile, signOutPortal, onPortalAuthStateChange, type PortalProfile } from '../lib/auth';
+import { requireSupabase } from '../lib/supabase';
 import { useLanguage } from '../context/LanguageContext';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
 import { BiometricVerificationModal } from './BiometricVerificationModal';
@@ -26,17 +29,6 @@ interface SecureClientPortalModalProps {
   onOpenFullDashboard?: (matter: ClientMatter) => void;
 }
 
-interface DemoAccount {
-  id: string;
-  entity: string;
-  officer: string;
-  role: string;
-  email: string;
-  password: string;
-  code2FA: string;
-  docket: string;
-}
-
 export interface PortalNotification {
   id: string;
   type: 'document_upload' | 'case_status' | 'hearing_scheduled';
@@ -49,83 +41,7 @@ export interface PortalNotification {
   courtRef?: string;
 }
 
-const DEMO_ACCOUNTS: DemoAccount[] = [
-  {
-    id: 'energy',
-    entity: 'Consolidated Energy Holdings Ltd',
-    officer: 'Dr. Angela Kibera',
-    role: 'Group General Counsel',
-    email: 'legal@energyholdings.co.ke',
-    password: 'Energy@PAA2026',
-    code2FA: '749201',
-    docket: 'PAA/2026/HC-8941'
-  },
-  {
-    id: 'apex',
-    entity: 'Apex Real Estate PLC',
-    officer: 'Brian Ndung\'u',
-    role: 'Head of Legal & Property',
-    email: 'legal@apexrealestate.co.ke',
-    password: 'Apex#PAA2026',
-    code2FA: '481932',
-    docket: 'PAA/2026/ARB-302'
-  },
-  {
-    id: 'bank',
-    entity: 'Equatorial Commercial Bank Group',
-    officer: 'Grace W. Muthoni',
-    role: 'Chief Legal Officer',
-    email: 'compliance@equatorialbank.co.ke',
-    password: 'BankGroup#2026',
-    code2FA: '905183',
-    docket: 'PAA/2026/HC-8941'
-  }
-];
-
-const INITIAL_NOTIFICATIONS: PortalNotification[] = [
-  {
-    id: 'notif-1',
-    type: 'document_upload',
-    title: 'New Certified Document Uploaded',
-    description: 'Lead Senior Counsel Milton Angwenyi uploaded "Originating Plaint & Conservatory Application.pdf" with SHA-256 CTS seal.',
-    timestamp: '14 minutes ago',
-    isRead: false,
-    priority: 'Urgent',
-    targetDocName: 'Originating Plaint & Conservatory Application.pdf',
-    courtRef: 'REG-MIL-2026-1014'
-  },
-  {
-    id: 'notif-2',
-    type: 'case_status',
-    title: 'Judiciary CTS Case Status Updated',
-    description: 'Milimani Commercial Admiralty Court admitted Claimant\'s Certificate of Urgency. Interlocutory hearing confirmed.',
-    timestamp: '2 hours ago',
-    isRead: false,
-    priority: 'High',
-    courtRef: 'CTS-HC-COMM-8941'
-  },
-  {
-    id: 'notif-3',
-    type: 'hearing_scheduled',
-    title: 'Bench Directions & Virtual Hearing Docket',
-    description: 'Lady Justice Wambui scheduled Case Management Conference. Virtual court link generated and escrow security deposited.',
-    timestamp: 'Yesterday at 16:45',
-    isRead: false,
-    priority: 'Normal',
-    courtRef: 'CAUSE-LIST-441'
-  },
-  {
-    id: 'notif-4',
-    type: 'document_upload',
-    title: 'FIDIC Sub-Clause Delay Matrix Admitted',
-    description: 'Bureau Veritas Technical Assessment and Dispute Adjudication Board Exhibit D-01 signed under Section 106B Evidence Act.',
-    timestamp: '03 Nov 2026',
-    isRead: true,
-    priority: 'Normal',
-    targetDocName: 'FIDIC Contract Sub-Clause 8.7 Delay Quantum Assessment.pdf',
-    courtRef: 'EXH-BV-2026-09'
-  }
-];
+const INITIAL_NOTIFICATIONS: PortalNotification[] = [];
 
 export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = ({
   isOpen,
@@ -134,38 +50,40 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
 }) => {
   const { t } = useLanguage();
 
-  // Authentication & WebAuthn Biometric State
+  // Supabase email/password authentication and the signed-in client's own matters.
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
-  const [isBiometricModalOpen, setIsBiometricModalOpen] = useState<boolean>(false);
-  const [isRegisterModalOpen, setIsRegisterModalOpen] = useState<boolean>(false);
-  const [registeredPasskeys, setRegisteredPasskeys] = useState<WebAuthnPasskey[]>(() => getRegisteredPasskeys());
-  const [email, setEmail] = useState<string>(DEMO_ACCOUNTS[0].email);
-  const [password, setPassword] = useState<string>(DEMO_ACCOUNTS[0].password);
-  const [code2FA, setCode2FA] = useState<string>(DEMO_ACCOUNTS[0].code2FA);
-  const [selectedDemoId, setSelectedDemoId] = useState<string>(DEMO_ACCOUNTS[0].id);
+  const [authenticatedProfile, setAuthenticatedProfile] = useState<PortalProfile | null>(null);
+  const [clientMatters, setClientMatters] = useState<ClientMatter[]>([]);
+  const [sessionUserId, setSessionUserId] = useState<string | null>(null);
+  const [email, setEmail] = useState<string>('');
+  const [password, setPassword] = useState<string>('');
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
+  const [isSendingReset, setIsSendingReset] = useState(false);
   const [verificationStep, setVerificationStep] = useState<string>('');
+  // Legacy passkey screens are retained in code but disabled until server-backed WebAuthn is implemented.
+  const [isBiometricModalOpen, setIsBiometricModalOpen] = useState(false);
+  const [isRegisterModalOpen, setIsRegisterModalOpen] = useState(false);
+  const registeredPasskeys: WebAuthnPasskey[] = [];
+  const activeOfficerPasskeys: WebAuthnPasskey[] = [];
+  const setRegisteredPasskeys = (_keys: WebAuthnPasskey[]) => {};
+  const handleBiometricAuth = () => setAuthError('Passkey sign-in is not enabled yet. Please use your client email and password.');
+  const handleBiometricSuccess = () => setIsBiometricModalOpen(false);
 
-  const activeDemoAccount = useMemo(() => {
-    return DEMO_ACCOUNTS.find(a => a.id === selectedDemoId) || DEMO_ACCOUNTS[0];
-  }, [selectedDemoId]);
-
-  // Enrolled passkeys for the selected officer
-  const activeOfficerPasskeys = useMemo(() => {
-    return registeredPasskeys.filter(
-      k => k.userEmail.toLowerCase() === activeDemoAccount.email.toLowerCase() ||
-           k.officerName.toLowerCase() === activeDemoAccount.officer.toLowerCase()
-    );
-  }, [registeredPasskeys, activeDemoAccount]);
+  const activeDemoAccount = useMemo(() => ({
+    email: authenticatedProfile?.email || email,
+    officer: authenticatedProfile?.full_name || 'Signed-in client',
+    entity: authenticatedProfile?.organization_name || authenticatedProfile?.full_name || 'Client account',
+    role: authenticatedProfile?.contact_role || authenticatedProfile?.role || 'Client',
+    docket: '',
+  }), [authenticatedProfile, email]);
 
   // Portal Navigation Tabs: 'documents' | 'timeline' | 'notifications' | 'security'
   const [activeTab, setActiveTab] = useState<'documents' | 'timeline' | 'notifications' | 'security'>('documents');
 
   // Selected Matter & Documents State
-  const [activeMatter, setActiveMatter] = useState<ClientMatter>(() => {
-    return MOCK_CLIENT_MATTERS.find(m => m.reference === DEMO_ACCOUNTS[0].docket) || MOCK_CLIENT_MATTERS[0];
-  });
+  const [activeMatter, setActiveMatter] = useState<ClientMatter>({} as ClientMatter);
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [previewDoc, setPreviewDoc] = useState<MatterDocument | null>(null);
@@ -177,6 +95,84 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
   const [notifFilter, setNotifFilter] = useState<'all' | 'unread' | 'document_upload' | 'case_status'>('all');
   const [timelineFilter, setTimelineFilter] = useState<'all' | 'completed' | 'active'>('all');
 
+  // Restore a previously authenticated browser session after refresh.
+  // Keep the auth callback synchronous; profile and matter requests run in a separate effect.
+  useEffect(() => {
+    const { data: { subscription } } = onPortalAuthStateChange((event, session) => {
+      if (event === 'INITIAL_SESSION') {
+        // Remember the current identity, but do not assume every Supabase
+        // session belongs to the Client Portal. Admin/advocate recovery and
+        // sign-in flows share this Supabase client.
+        setSessionUserId(session?.user?.id ?? null);
+      } else if (event === 'SIGNED_OUT') {
+        setSessionUserId(null);
+        setIsAuthenticated(false);
+        setAuthenticatedProfile(null);
+        setClientMatters([]);
+        setActiveMatter({} as ClientMatter);
+      }
+    });
+
+    return () => subscription.unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    // The Client Portal must not process sessions while its workspace is closed.
+    // Other workspaces use the same Supabase Auth client.
+    if (!isOpen || !sessionUserId) return;
+
+    let cancelled = false;
+    const restoreClientSession = async () => {
+      setIsVerifying(true);
+      setVerificationStep('Restoring your secure client session…');
+      setAuthError(null);
+
+      try {
+        const profile = await getPortalProfile(sessionUserId);
+        if (profile.role !== 'client') {
+          throw new Error('This account is not registered as a client portal account.');
+        }
+        if (profile.account_status !== 'active') {
+          throw new Error(profile.account_status === 'suspended'
+            ? 'This account is suspended. Please contact the firm.'
+            : 'Your account is awaiting activation by the firm.');
+        }
+
+        const matters = await loadClientPortalMatters(sessionUserId);
+        if (!matters.length) {
+          throw new Error('Your account is active, but no matters have been assigned to it yet. Please contact the firm.');
+        }
+
+        if (cancelled) return;
+        setAuthenticatedProfile(profile);
+        setClientMatters(matters);
+        setActiveMatter(matters[0]);
+        setNotifications([]);
+        setActiveTab('documents');
+        setIsAuthenticated(true);
+      } catch (error) {
+        if (cancelled) return;
+        // A profile that is not a client must not be signed out here:
+        // it may be a valid admin or advocate session in another workspace.
+        setIsAuthenticated(false);
+        setAuthenticatedProfile(null);
+        setClientMatters([]);
+        setActiveMatter({} as ClientMatter);
+        setAuthError(error instanceof Error
+          ? error.message
+          : 'Your saved client session could not be restored. Please sign in to the Client Portal.');
+      } finally {
+        if (!cancelled) {
+          setIsVerifying(false);
+          setVerificationStep('');
+        }
+      }
+    };
+
+    void restoreClientSession();
+    return () => { cancelled = true; };
+  }, [sessionUserId, isOpen]);
+
   // Compute Unread Notifications Count
   const unreadCount = useMemo(() => {
     return notifications.filter(n => !n.isRead).length;
@@ -184,69 +180,101 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
 
   if (!isOpen) return null;
 
-  // Handle Quick Fill of Demo Accounts
-  const handleSelectDemo = (demo: DemoAccount) => {
-    setSelectedDemoId(demo.id);
-    setEmail(demo.email);
-    setPassword(demo.password);
-    setCode2FA(demo.code2FA);
-    setAuthError(null);
-
-    const match = MOCK_CLIENT_MATTERS.find(m => m.reference === demo.docket) || MOCK_CLIENT_MATTERS[0];
-    setActiveMatter(match);
-  };
-
-  // Mock Authentication Check
-  const handleAuthenticate = (e?: React.FormEvent) => {
+  // Sign in against Supabase, then verify the server-stored profile and load only this client's matters.
+  const handleAuthenticate = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     setAuthError(null);
 
-    if (!email.trim() || !password.trim()) {
-      setAuthError('Please enter both your corporate legal email and password.');
+    if (!email.trim() || !password) {
+      setAuthError('Enter your email address and password.');
       return;
     }
 
     setIsVerifying(true);
-    setVerificationStep('Verifying Chambers Registry & Section 134 privilege credentials...');
+    setVerificationStep('Signing in securely…');
 
-    setTimeout(() => {
-      setVerificationStep('Validating 2FA security token & cryptographic CTS keys...');
-      setTimeout(() => {
-        const matched = DEMO_ACCOUNTS.find(
-          a => a.email.toLowerCase() === email.trim().toLowerCase()
-        );
-        if (matched) {
-          const m = MOCK_CLIENT_MATTERS.find(mat => mat.reference === matched.docket) || MOCK_CLIENT_MATTERS[0];
-          setActiveMatter(m);
-        }
+    try {
+      const { data, error } = await signInWithEmail(email, password);
+      if (error) throw error;
+      if (!data.user) throw new Error('Supabase did not return a signed-in user.');
 
-        setIsVerifying(false);
-        setIsAuthenticated(true);
-        setVerificationStep('');
-      }, 600);
-    }, 500);
+      setVerificationStep('Checking your client account permissions…');
+      const profile = await getPortalProfile(data.user.id);
+      if (profile.role !== 'client') {
+        await signOutPortal();
+        throw new Error('This account is not registered as a client portal account.');
+      }
+      if (profile.account_status !== 'active') {
+        await signOutPortal();
+        throw new Error(profile.account_status === 'suspended'
+          ? 'This account is suspended. Please contact the firm.'
+          : 'Your account is awaiting activation by the firm.');
+      }
+
+      setVerificationStep('Loading your assigned matters…');
+      const matters = await loadClientPortalMatters(data.user.id);
+      if (!matters.length) {
+        await signOutPortal();
+        throw new Error('Your account is active, but no matters have been assigned to it yet. Please contact the firm.');
+      }
+
+      setAuthenticatedProfile(profile);
+      setClientMatters(matters);
+      setActiveMatter(matters[0]);
+      setNotifications([]);
+      setActiveTab('documents');
+      setIsAuthenticated(true);
+      setPassword('');
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'Unable to sign in. Please check your details and try again.');
+    } finally {
+      setIsVerifying(false);
+      setVerificationStep('');
+    }
   };
 
-  // High-Security Biometric Authenticator Simulation (WebAuthn API / Passkey)
-  const handleBiometricAuth = () => {
+  // Send a fresh password-reset email for clients who have not set a password
+  // or whose previous invitation/recovery link has expired.
+  const handleForgotPassword = async () => {
     setAuthError(null);
-    setIsBiometricModalOpen(true);
+    setResetNotice(null);
+
+    if (!email.trim()) {
+      setAuthError('Enter your account email address first, then select “Forgot password?”.');
+      return;
+    }
+
+    setIsSendingReset(true);
+    try {
+      const redirectTo = `${window.location.origin}/`;
+      const { error } = await requireSupabase().auth.resetPasswordForEmail(
+        email.trim().toLowerCase(),
+        { redirectTo }
+      );
+      if (error) throw error;
+      setResetNotice('If an account exists for this email, a password-reset link has been sent. Open the newest email and use the link promptly.');
+    } catch (error) {
+      setAuthError(error instanceof Error
+        ? error.message
+        : 'We could not send a password-reset email. Please try again or contact the firm.');
+    } finally {
+      setIsSendingReset(false);
+    }
   };
 
-  const handleBiometricSuccess = () => {
-    setIsBiometricModalOpen(false);
-    setIsAuthenticated(true);
-    const matched = DEMO_ACCOUNTS.find(a => a.id === selectedDemoId) || DEMO_ACCOUNTS[0];
-    const m = MOCK_CLIENT_MATTERS.find(mat => mat.reference === matched.docket) || MOCK_CLIENT_MATTERS[0];
-    setActiveMatter(m);
-  };
-
-  // Logout / Lock
-  const handleLogout = () => {
-    setIsAuthenticated(false);
-    setPreviewDoc(null);
-    setAuthError(null);
-    setActiveTab('documents');
+  // Lock the portal and end the Supabase session.
+  const handleLogout = async () => {
+    try {
+      await signOutPortal();
+    } finally {
+      setIsAuthenticated(false);
+      setAuthenticatedProfile(null);
+      setClientMatters([]);
+      setPassword('');
+      setPreviewDoc(null);
+      setAuthError(null);
+      setActiveTab('documents');
+    }
   };
 
   // Mark specific notification as read
@@ -303,10 +331,20 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
     return true;
   });
 
-  // Handle Mock Download
-  const handleDownloadDoc = (doc: MatterDocument) => {
-    setDownloadNotice(`Decrypted and downloaded certified copy: "${doc.name}"`);
-    setTimeout(() => setDownloadNotice(null), 4000);
+  // Download only a real file that has a storage path in Supabase.
+  const handleDownloadDoc = async (doc: MatterDocument) => {
+    if (!doc.storagePath) {
+      setDownloadNotice('This document does not have a secure file attached yet.');
+      return;
+    }
+
+    try {
+      const signedUrl = await getClientMatterDocumentUrl(doc.storagePath);
+      window.open(signedUrl, '_blank', 'noopener,noreferrer');
+      setDownloadNotice(`Secure document link opened: "${doc.name}"`);
+    } catch (error) {
+      setDownloadNotice(error instanceof Error ? error.message : 'Unable to open this document securely.');
+    }
   };
 
   return (
@@ -324,13 +362,13 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
                 <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-[#C5A880]">
                   <span className="flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                    <span>Judiciary CTS &amp; Arbitration Registry</span>
+                    <span>Petersons Advocates · CLIENT SERVICES</span>
                   </span>
                   <span>·</span>
-                  <span className="text-emerald-400">Section 134 Privileged</span>
+                  <span className="text-emerald-400">Secure client access</span>
                 </div>
                 <h3 className="text-base sm:text-lg font-cinzel text-white font-bold tracking-wide">
-                  {isAuthenticated ? `Client Portal · ${activeMatter.clientEntity}` : 'Secure Client Portal Login'}
+                  {isAuthenticated ? `Client Portal · ${activeMatter.clientEntity}` : 'Client Portal Sign In'}
                 </h3>
               </div>
             </div>
@@ -396,122 +434,40 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
 
           {/* Modal Body: Login View vs. Authenticated Portal */}
           {!isAuthenticated ? (
-            /* ================= VIEW 1: MOCK AUTHENTICATION CHECK ================= */
-            <div className="p-5 sm:p-8 overflow-y-auto space-y-6">
+            /* ================= VIEW 1: SUPABASE CLIENT AUTHENTICATION ================= */
+            <div className="mx-auto w-full max-w-md p-5 sm:p-8 overflow-y-auto space-y-5">
               
-              {/* Security Shield Banner */}
-              <div className="p-4 rounded-xl bg-gradient-to-r from-[#121B2B] to-[#141F32] border border-[#22314A] flex items-center justify-between text-xs text-[#CBD5E1]">
+              {/* Simple, client-friendly welcome message */}
+              <div className="p-4 rounded-xl bg-[#111A29] flex items-center gap-3 text-sm text-[#CBD5E1]">
                 <div className="flex items-center gap-3">
                   <ShieldCheck className="w-6 h-6 text-[#C5A880] shrink-0" />
                   <div>
-                    <span className="font-semibold text-white block">Statutory Advocate-Client Confidentiality Gate</span>
+                    <span className="font-semibold text-white block">Welcome back</span>
                     <span className="text-[#8C98AE] text-[11px]">
-                      Access to unredacted court pleadings, arbitral memorials, timeline stages, and status notifications is restricted to instructed corporate counsel.
+                      Sign in to securely view your legal matter, documents and updates.
                     </span>
                   </div>
                 </div>
                 <span className="hidden md:inline font-mono text-[11px] text-[#C5A880] shrink-0">
-                  FIDO2 / TLS 1.3
+                  
                 </span>
               </div>
 
-              {/* Dedicated High-Security Biometric Passkey Gate (Web Authentication API) */}
-              <div className="p-4 rounded-xl bg-gradient-to-r from-[#152033] via-[#10192A] to-[#152033] border border-[#C5A880]/50 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-lg shadow-[#C5A880]/5">
-                <div className="flex items-center gap-3.5">
-                  <div className="w-11 h-11 rounded-xl bg-[#C5A880]/15 border border-[#C5A880]/40 flex items-center justify-center text-[#DFBE82] shrink-0">
-                    <Fingerprint className="w-6 h-6 text-[#C5A880] animate-pulse" />
+              <form onSubmit={handleAuthenticate} className="space-y-4 pt-2">
+                {resetNotice && (
+                  <div role="status" className="p-3 bg-emerald-950/40 border border-emerald-500/30 rounded-xl text-emerald-200 text-xs leading-relaxed flex items-start justify-between gap-3">
+                    <span>{resetNotice}</span>
+                    <button
+                      type="button"
+                      onClick={() => setResetNotice(null)}
+                      aria-label="Dismiss password-reset message"
+                      title="Close message"
+                      className="shrink-0 rounded-md p-1 text-emerald-300 hover:bg-emerald-800/50 hover:text-white transition-colors"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
                   </div>
-                  <div>
-                    <div className="flex items-center gap-2 text-[10px] font-mono uppercase tracking-wider text-[#C5A880]">
-                      <span className="flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />
-                        <span>Web Authentication API</span>
-                      </span>
-                      <span>·</span>
-                      <span className="text-emerald-400">KICA § 83B Passkey</span>
-                      {activeOfficerPasskeys.length > 0 && (
-                        <>
-                          <span>·</span>
-                          <span className="text-emerald-300 font-bold bg-emerald-950/80 px-1.5 py-0.2 rounded border border-emerald-500/40">
-                            {activeOfficerPasskeys.length} Key Enrolled
-                          </span>
-                        </>
-                      )}
-                    </div>
-                    <span className="font-semibold text-white block text-sm">
-                      {activeOfficerPasskeys.length > 0 
-                        ? `Enrolled Passkey: ${activeOfficerPasskeys[0].nickname}`
-                        : 'Corporate Biometric Verification Enclave'}
-                    </span>
-                    <span className="text-[#9BA9BE] text-xs block">
-                      {activeOfficerPasskeys.length > 0
-                        ? `1-Tap sign-in with ${activeOfficerPasskeys[0].deviceType === 'fingerprint' ? 'Fingerprint (Touch ID)' : activeOfficerPasskeys[0].deviceType === 'faceid' ? 'Facial Recognition' : 'FIDO2 Security Key'}.`
-                        : 'High-security hardware authentication via Touch ID, Face ID, Windows Hello, or FIDO2 Security Token.'}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                  <button
-                    type="button"
-                    onClick={() => setIsRegisterModalOpen(true)}
-                    className="flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-[#121927] hover:bg-[#1A2538] text-[#C5A880] hover:text-white border border-[#C5A880]/40 hover:border-[#C5A880] text-xs font-semibold transition-all shadow-sm group"
-                    title="Enroll a new hardware biometric key (Touch ID, Windows Hello, YubiKey) using WebAuthn API"
-                  >
-                    <Plus className="w-3.5 h-3.5 text-[#C5A880] group-hover:scale-110 transition-transform" />
-                    <span>Register Key</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={handleBiometricAuth}
-                    className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#C5A880] to-[#E4C999] hover:brightness-110 text-[#0A0E17] font-bold text-xs uppercase tracking-wider transition-all shadow-md group"
-                    title="Authenticate instantly using hardware biometric enclave"
-                  >
-                    <Fingerprint className="w-4 h-4 text-[#0A0E17] group-hover:scale-110 transition-transform" />
-                    <span>{activeOfficerPasskeys.length > 0 ? 'Sign In with Passkey' : 'Verify with Biometrics'}</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Quick-Fill Demo Accounts */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-[#BAC5D6] font-medium flex items-center gap-1.5">
-                    <Sparkles className="w-3.5 h-3.5 text-[#C5A880]" />
-                    <span>Quick-Select Registered Corporate Client (Demo):</span>
-                  </span>
-                  <span className="text-[11px] text-[#7E8D9F]">1-Click Credential Autofill</span>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  {DEMO_ACCOUNTS.map((demo) => {
-                    const isSelected = selectedDemoId === demo.id;
-                    return (
-                      <button
-                        key={demo.id}
-                        type="button"
-                        onClick={() => handleSelectDemo(demo)}
-                        className={`p-3 rounded-xl border text-left transition-all text-xs relative ${
-                          isSelected
-                            ? 'bg-[#152136] border-[#C5A880] shadow-md shadow-[#C5A880]/10 text-white'
-                            : 'bg-[#0E1522] border-[#1C2738] hover:border-[#2A3B54] text-[#8C98AE] hover:text-white'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="font-semibold truncate text-white">{demo.entity}</span>
-                          {isSelected && <span className="w-2 h-2 rounded-full bg-[#C5A880] shrink-0" />}
-                        </div>
-                        <div className="text-[11px] text-[#C5A880] font-mono truncate">{demo.officer}</div>
-                        <div className="text-[10px] text-[#697992] truncate">{demo.role}</div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Mock Authentication Form */}
-              <form onSubmit={handleAuthenticate} className="space-y-4 pt-2 border-t border-[#1C263A]">
+                )}
                 {authError && (
                   <div className="p-3 bg-red-950/40 border border-red-500/40 rounded-xl text-red-200 text-xs flex items-center gap-2">
                     <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
@@ -519,104 +475,62 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  {/* Corporate Email */}
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-[#BAC5D6] flex items-center justify-between">
-                      <span>Instructing Officer Email</span>
-                      <span className="text-[10px] font-mono text-[#7888A0]">Encrypted SSO</span>
-                    </label>
-                    <input
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="e.g. legal@energyholdings.co.ke"
-                      className="w-full bg-[#111724] border border-[#232F46] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-[#5A6578] focus:outline-none focus:border-[#C5A880]"
-                      required
-                    />
-                  </div>
-
-                  {/* Password */}
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-medium text-[#BAC5D6] flex items-center justify-between">
-                      <span>Chambers Access Password</span>
-                      <span className="text-[10px] font-mono text-[#7888A0]">KICA § 83B</span>
-                    </label>
-                    <input
-                      type="password"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••••••"
-                      className="w-full bg-[#111724] border border-[#232F46] rounded-xl px-3.5 py-2.5 text-xs text-white placeholder-[#5A6578] focus:outline-none focus:border-[#C5A880]"
-                      required
-                    />
-                  </div>
-                </div>
-
-                {/* 2FA Token Strip */}
                 <div className="space-y-1.5">
-                  <label className="text-xs font-medium text-[#BAC5D6] flex items-center justify-between">
-                    <span>2FA Hardware Security Passcode</span>
-                    <span className="text-[10px] font-mono text-emerald-400">Active Token</span>
-                  </label>
-                  <div className="flex items-center gap-2">
-                    <div className="relative flex-1">
-                      <KeyRound className="w-4 h-4 text-[#C5A880] absolute left-3 top-1/2 -translate-y-1/2" />
-                      <input
-                        type="text"
-                        value={code2FA}
-                        onChange={(e) => setCode2FA(e.target.value)}
-                        placeholder="6-digit verification token"
-                        className="w-full bg-[#111724] border border-[#232F46] rounded-xl pl-9 pr-3.5 py-2.5 text-xs font-mono text-white placeholder-[#5A6578] focus:outline-none focus:border-[#C5A880]"
-                      />
-                    </div>
-                    <span className="px-3 py-2 rounded-xl bg-[#131B2A] border border-[#212E44] text-[11px] font-mono text-[#A6B4CD]">
-                      SMS: +254 (0) 722 •••
-                    </span>
-                  </div>
+                  <label className="text-xs font-medium text-[#BAC5D6]">Email address</label>
+                  <input
+                    type="email"
+                    autoComplete="username"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="you@example.com"
+                    className="w-full bg-[#111724] border border-[#303B50] rounded-lg px-4 py-3 text-sm text-white placeholder-[#778399] focus:outline-none focus:ring-2 focus:ring-[#C5A880]/40 focus:border-[#C5A880]"
+                    required
+                  />
                 </div>
 
-                {/* Verification Spinner Feedback */}
+                <div className="flex justify-start">
+                  <button
+                    type="button"
+                    onClick={handleForgotPassword}
+                    disabled={isSendingReset || isVerifying}
+                    className="inline-flex items-center rounded-lg bg-[#C5A880]/15 border border-[#C5A880]/50 px-3 py-2 text-sm font-semibold text-[#F0D9B5] hover:bg-[#C5A880]/25 hover:text-white underline underline-offset-4 disabled:opacity-50"
+                  >
+                    {isSendingReset ? 'Sending reset link…' : 'Forgot password? Reset it here'}
+                  </button>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-xs font-medium text-[#BAC5D6]">Password</label>
+                  <input
+                    type="password"
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    className="w-full bg-[#111724] border border-[#232F46] rounded-xl px-3.5 py-3 text-sm text-white placeholder-[#5A6578] focus:outline-none focus:border-[#C5A880]"
+                    required
+                  />
+                </div>
+
                 {isVerifying && (
-                  <div className="p-3 bg-[#111A29] rounded-xl border border-[#C5A880]/30 text-xs text-[#E4C999] flex items-center gap-2.5 animate-fadeIn">
+                  <div className="p-3 bg-[#111A29] rounded-xl border border-[#C5A880]/30 text-xs text-[#E4C999] flex items-center gap-2.5">
                     <RefreshCw className="w-4 h-4 text-[#C5A880] animate-spin shrink-0" />
                     <span>{verificationStep}</span>
                   </div>
                 )}
 
-                {/* Actions Row */}
-                <div className="pt-3 flex flex-col sm:flex-row items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-                    <button
-                      type="button"
-                      onClick={handleBiometricAuth}
-                      disabled={isVerifying}
-                      className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#141C2B] hover:bg-[#1D273A] border border-[#C5A880]/40 hover:border-[#C5A880] text-xs font-semibold text-[#DFBE82] transition-all disabled:opacity-50 group shadow-sm"
-                    >
-                      <Fingerprint className="w-4 h-4 text-[#C5A880] group-hover:scale-110 transition-transform" />
-                      <span>Biometric Passkey Sign-In</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIsRegisterModalOpen(true)}
-                      disabled={isVerifying}
-                      className="flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-[#111724] hover:bg-[#182235] border border-[#232F46] hover:border-[#C5A880]/60 text-xs font-medium text-[#A6B4CD] hover:text-white transition-all"
-                      title="Enroll a new hardware security key or biometric sensor"
-                    >
-                      <Plus className="w-3.5 h-3.5 text-[#C5A880]" />
-                      <span>Register Key</span>
-                    </button>
-                  </div>
+                <button
+                  type="submit"
+                  disabled={isVerifying}
+                  className="w-full flex items-center justify-center gap-2 px-6 py-3 rounded-lg bg-[#D8BC91] text-[#171717] font-semibold text-sm hover:bg-[#E5CCA4] transition-colors disabled:opacity-50"
+                >
+                  <span>{isVerifying ? 'Please wait…' : 'Sign in'}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
 
-                  <button
-                    type="submit"
-                    disabled={isVerifying}
-                    className="w-full sm:w-auto flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl bg-gradient-to-r from-[#C5A880] to-[#DFBE82] text-[#0A0E17] font-bold text-xs uppercase tracking-wider hover:brightness-110 shadow-lg shadow-[#C5A880]/20 transition-all disabled:opacity-50"
-                  >
-                    <span>Authenticate &amp; Unlock Documents</span>
-                    <ArrowRight className="w-4 h-4" />
-                  </button>
-                </div>
+                <p className="text-[11px] leading-relaxed text-[#7E8D9F]">
+                  If you need help accessing your account, please contact Petersons Advocates.
+                </p>
               </form>
             </div>
           ) : (
@@ -746,23 +660,7 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
                     )}
                   </button>
 
-                  {/* Tab 4: Biometric Passkeys (WebAuthn / FIDO2) */}
-                  <button
-                    onClick={() => setActiveTab('security')}
-                    className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium transition-all ${
-                      activeTab === 'security'
-                        ? 'bg-[#C5A880] text-[#0A0E17] font-bold shadow-md shadow-[#C5A880]/15'
-                        : 'bg-[#111724] text-[#A6B4CD] hover:text-white border border-[#1E2A3E]'
-                    }`}
-                  >
-                    <Key className="w-4 h-4" />
-                    <span>Biometric Passkeys</span>
-                    <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-mono ${
-                      activeTab === 'security' ? 'bg-[#0A0E17] text-[#E4C999] font-bold' : 'bg-[#182338] text-[#8C98AE]'
-                    }`}>
-                      {activeOfficerPasskeys.length}
-                    </span>
-                  </button>
+
                 </div>
 
                 {activeTab === 'notifications' && unreadCount > 0 && (
@@ -1236,7 +1134,7 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
               )}
 
               {/* TAB 4: BIOMETRIC PASSKEYS & FIDO2 HARDWARE MANAGEMENT */}
-              {activeTab === 'security' && (
+              {false && activeTab === 'security' && (
                 <div className="space-y-6">
                   {/* Security Overview & Action Header */}
                   <div className="p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-[#111726] via-[#141C2E] to-[#111726] border border-[#233149] shadow-xl">
@@ -1260,7 +1158,7 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
                       </div>
 
                       <button
-                        onClick={() => setIsRegisterModalOpen(true)}
+                        onClick={() => setAuthError('Passkey registration is not enabled yet. Please use your client email and password.')}
                         className="flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-[#C5A880] to-[#DFBE82] text-[#0A0E17] font-bold text-xs uppercase tracking-wider hover:brightness-110 shadow-lg shadow-[#C5A880]/20 transition-all shrink-0"
                       >
                         <Plus className="w-4 h-4" />
@@ -1313,7 +1211,7 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
                           Enrolling a Touch ID, Windows Hello, or YubiKey passkey enables high-security biometric sign-ins without entering SMS tokens or passwords.
                         </p>
                         <button
-                          onClick={() => setIsRegisterModalOpen(true)}
+                          onClick={() => setAuthError('Passkey registration is not enabled yet. Please use your client email and password.')}
                           className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-[#C5A880] text-[#0A0E17] font-bold text-xs hover:brightness-110 transition-all"
                         >
                           <Plus className="w-4 h-4" />
@@ -1479,7 +1377,7 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
           <div className="p-3.5 sm:p-4 bg-[#0F1626] border-t border-[#1E293E] flex flex-wrap items-center justify-between gap-3 text-xs text-[#8C98AE] px-5 sm:px-7">
             <span className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-[#C5A880]" />
-              <span>Republic of Kenya Law Society of Kenya (LSK) Privileged Repository · Section 134 Evidence Act (Cap 80)</span>
+              <span>Secure access for Petersons Advocates clients</span>
             </span>
             <button
               onClick={onClose}

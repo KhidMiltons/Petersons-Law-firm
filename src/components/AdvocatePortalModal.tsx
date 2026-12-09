@@ -23,7 +23,7 @@ import {
   FolderKanban,
   CalendarDays,
 } from 'lucide-react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import { onAuthStateChanged, type PortalUser as User } from '../firebase';
 import {
   collection,
   doc,
@@ -37,7 +37,7 @@ import {
   where,
   writeBatch,
   type Timestamp,
-} from 'firebase/firestore';
+} from '../firebase';
 import { ADVOCATES } from '../data/firmData';
 import {
   auth,
@@ -747,7 +747,7 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
       } else {
         setNotice({
           type: 'success',
-          text: 'All 6 Chambers Counsel seats are already synced in Firestore.',
+          text: 'All 6 Chambers Counsel seats are already synced in Supabase.',
         });
       }
     } catch (err) {
@@ -2051,7 +2051,7 @@ export const AdvocatePortalModal: React.FC<AdvocatePortalModalProps> = ({
                 </span>
               </button>
               <p className="text-[11px] text-[#6F7A8F] dark:text-[#78869E]">
-                Protected by Firebase Authentication &amp; Chambers Role Security Rules.
+                Protected by Supabase Auth &amp; row-level security.
               </p>
             </div>
           ) : !user.emailVerified ? (
