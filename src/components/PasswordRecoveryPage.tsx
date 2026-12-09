@@ -16,6 +16,7 @@ function isRecoveryRedirect(): boolean {
 
 export const PasswordRecoveryPage: React.FC = () => {
   const [isRecovery, setIsRecovery] = useState(false);
+  const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [message, setMessage] = useState('');
@@ -27,6 +28,19 @@ export const PasswordRecoveryPage: React.FC = () => {
 
     let mounted = true;
     const recoveryRedirect = isRecoveryRedirect();
+    const callbackQuery = new URLSearchParams(window.location.search);
+    const callbackHash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const hasAuthCode = callbackQuery.has('code');
+    const callbackError = callbackHash.get('error_description') || callbackQuery.get('error_description');
+    const callbackErrorCode = callbackHash.get('error_code') || callbackQuery.get('error_code');
+
+    if (callbackError || callbackErrorCode) {
+      setRecoveryError(
+        callbackErrorCode === 'otp_expired'
+          ? 'This password link has expired or has already been used. Return to the Client Portal, enter your email address, and select “Forgot password?” to receive a fresh link.'
+          : (callbackError || 'This password link could not be verified. Please request a new one from the Client Portal.')
+      );
+    }
 
     // Subscribe before checking the existing session so we don't miss a
     // PASSWORD_RECOVERY event while Supabase finishes processing the callback.
@@ -36,7 +50,7 @@ export const PasswordRecoveryPage: React.FC = () => {
       if (event === 'PASSWORD_RECOVERY') {
         setIsRecovery(true);
         setError('');
-      } else if (event === 'INITIAL_SESSION' && recoveryRedirect && session) {
+      } else if (event === 'INITIAL_SESSION' && (recoveryRedirect || hasAuthCode) && session) {
         // In PKCE redirects, the code may already have been exchanged before
         // this component mounts. The recovery marker preserves the intent.
         setIsRecovery(true);
@@ -52,7 +66,7 @@ export const PasswordRecoveryPage: React.FC = () => {
         setError(sessionError.message);
         return;
       }
-      if (recoveryRedirect && data.session) setIsRecovery(true);
+      if ((recoveryRedirect || hasAuthCode) && data.session) setIsRecovery(true);
     });
 
     return () => {
@@ -101,6 +115,19 @@ export const PasswordRecoveryPage: React.FC = () => {
       setSaving(false);
     }
   };
+
+  if (recoveryError && !isRecovery) {
+    return (
+      <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-[#05070B]/95 px-5 py-10">
+        <div className="w-full max-w-md rounded-3xl border border-white/10 bg-[#111722] p-7 shadow-2xl">
+          <p className="mb-2 text-xs font-semibold uppercase tracking-[0.24em] text-[#C5A880]">Petersons Advocates · Secure Access</p>
+          <h1 className="mb-2 text-2xl font-semibold text-white">Password link unavailable</h1>
+          <p role="alert" className="rounded-xl bg-amber-500/10 p-4 text-sm leading-6 text-amber-100">{recoveryError}</p>
+          <p className="mt-5 text-sm leading-6 text-slate-300">For your security, an expired or invalid link cannot be used to set a password.</p>
+        </div>
+      </div>
+    );
+  }
 
   if (!isRecovery) return null;
 
