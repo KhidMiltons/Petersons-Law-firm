@@ -14,7 +14,11 @@ function isRecoveryRedirect(): boolean {
   );
 }
 
-export const PasswordRecoveryPage: React.FC = () => {
+type PasswordRecoveryPageProps = {
+  onReturnToLogin: () => void;
+};
+
+export const PasswordRecoveryPage: React.FC<PasswordRecoveryPageProps> = ({ onReturnToLogin }) => {
   const [isRecovery, setIsRecovery] = useState(false);
   const [recoveryError, setRecoveryError] = useState<string | null>(null);
   const [password, setPassword] = useState('');
@@ -116,6 +120,12 @@ export const PasswordRecoveryPage: React.FC = () => {
     }
   };
 
+  const handleReturnToLogin = () => {
+    window.history.replaceState({}, document.title, window.location.pathname);
+    setIsRecovery(false);
+    onReturnToLogin();
+  };
+
   if (recoveryError && !isRecovery) {
     return (
       <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-[#05070B]/95 px-5 py-10">
@@ -138,7 +148,21 @@ export const PasswordRecoveryPage: React.FC = () => {
         <h1 className="mb-2 text-2xl font-semibold text-white">Set your password</h1>
         <p className="mb-6 text-sm leading-6 text-slate-300">Choose a new password for your client portal account.</p>
         {message ? (
-          <div className="rounded-xl bg-emerald-500/10 p-4 text-sm leading-6 text-emerald-200">{message}</div>
+          <div className="space-y-5">
+            <div className="rounded-xl bg-emerald-500/10 p-4 text-sm leading-6 text-emerald-200">{message}</div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={handleReturnToLogin}
+                aria-label="Close password reset confirmation and return to login"
+                title="Return to Client Portal login"
+                className="inline-flex items-center gap-2 rounded-xl border border-[#C5A880]/50 bg-[#C5A880]/15 px-4 py-2.5 text-sm font-semibold text-[#F0D9B5] transition hover:bg-[#C5A880]/25 hover:text-white"
+              >
+                <span aria-hidden="true" className="text-lg leading-none">×</span>
+                Close and return to login
+              </button>
+            </div>
+          </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
             <label className="block text-sm text-slate-300">New password
