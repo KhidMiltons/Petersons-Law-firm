@@ -467,6 +467,17 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
                   />
                 </div>
 
+                <div className="flex justify-start">
+                  <button
+                    type="button"
+                    onClick={handleForgotPassword}
+                    disabled={isSendingReset || isVerifying}
+                    className="inline-flex items-center rounded-lg bg-[#C5A880]/15 border border-[#C5A880]/50 px-3 py-2 text-sm font-semibold text-[#F0D9B5] hover:bg-[#C5A880]/25 hover:text-white underline underline-offset-4 disabled:opacity-50"
+                  >
+                    {isSendingReset ? 'Sending reset link…' : 'Forgot password? Reset it here'}
+                  </button>
+                </div>
+
                 <div className="space-y-1.5">
                   <label className="text-xs font-medium text-[#BAC5D6]">Password</label>
                   <input
@@ -486,17 +497,6 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
                     <span>{verificationStep}</span>
                   </div>
                 )}
-
-                <div className="flex justify-end -mt-1">
-                  <button
-                    type="button"
-                    onClick={handleForgotPassword}
-                    disabled={isSendingReset || isVerifying}
-                    className="text-xs font-medium text-[#D8BC91] hover:text-[#F0D9B5] underline underline-offset-4 disabled:opacity-50"
-                  >
-                    {isSendingReset ? 'Sending reset link…' : 'Forgot password?'}
-                  </button>
-                </div>
 
                 <button
                   type="submit"
