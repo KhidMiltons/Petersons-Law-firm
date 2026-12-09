@@ -100,6 +100,9 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
   useEffect(() => {
     const { data: { subscription } } = onPortalAuthStateChange((event, session) => {
       if (event === 'INITIAL_SESSION') {
+        // Remember the current identity, but do not assume every Supabase
+        // session belongs to the Client Portal. Admin/advocate recovery and
+        // sign-in flows share this Supabase client.
         setSessionUserId(session?.user?.id ?? null);
       } else if (event === 'SIGNED_OUT') {
         setSessionUserId(null);
@@ -114,7 +117,9 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
   }, []);
 
   useEffect(() => {
-    if (!sessionUserId) return;
+    // The Client Portal must not process sessions while its workspace is closed.
+    // Other workspaces use the same Supabase Auth client.
+    if (!isOpen || !sessionUserId) return;
 
     let cancelled = false;
     const restoreClientSession = async () => {
@@ -147,10 +152,15 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
         setIsAuthenticated(true);
       } catch (error) {
         if (cancelled) return;
-        await signOutPortal();
+        // A profile that is not a client must not be signed out here:
+        // it may be a valid admin or advocate session in another workspace.
+        setIsAuthenticated(false);
+        setAuthenticatedProfile(null);
+        setClientMatters([]);
+        setActiveMatter({} as ClientMatter);
         setAuthError(error instanceof Error
           ? error.message
-          : 'Your saved session could not be restored. Please sign in again.');
+          : 'Your saved client session could not be restored. Please sign in to the Client Portal.');
       } finally {
         if (!cancelled) {
           setIsVerifying(false);
@@ -161,7 +171,7 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
 
     void restoreClientSession();
     return () => { cancelled = true; };
-  }, [sessionUserId]);
+  }, [sessionUserId, isOpen]);
 
   // Compute Unread Notifications Count
   const unreadCount = useMemo(() => {
@@ -445,7 +455,18 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
 
               <form onSubmit={handleAuthenticate} className="space-y-4 pt-2">
                 {resetNotice && (
-                  <div role="status" className="p-3 bg-emerald-950/40 border border-emerald-500/30 rounded-xl text-emerald-200 text-xs leading-relaxed">{resetNotice}</div>
+                  <div role="status" className="p-3 bg-emerald-950/40 border border-emerald-500/30 rounded-xl text-emerald-200 text-xs leading-relaxed flex items-start justify-between gap-3">
+                    <span>{resetNotice}</span>
+                    <button
+                      type="button"
+                      onClick={() => setResetNotice(null)}
+                      aria-label="Dismiss password-reset message"
+                      title="Close message"
+                      className="shrink-0 rounded-md p-1 text-emerald-300 hover:bg-emerald-800/50 hover:text-white transition-colors"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
                 )}
                 {authError && (
                   <div className="p-3 bg-red-950/40 border border-red-500/40 rounded-xl text-red-200 text-xs flex items-center gap-2">

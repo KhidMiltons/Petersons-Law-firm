@@ -1,16 +1,16 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../lib/supabase';
 
-function isRecoveryRedirect(): boolean {
+function isPasswordSetupRedirect(): boolean {
   if (typeof window === 'undefined') return false;
 
   const query = new URLSearchParams(window.location.search);
   const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
 
   return (
-    query.get('type') === 'recovery' ||
-    hash.get('type') === 'recovery' ||
-    query.has('token_hash') && query.get('type') === 'recovery'
+    ['recovery', 'invite'].includes(query.get('type') || '') ||
+    ['recovery', 'invite'].includes(hash.get('type') || '') ||
+    query.has('token_hash') && ['recovery', 'invite'].includes(query.get('type') || '')
   );
 }
 
@@ -31,7 +31,7 @@ export const PasswordRecoveryPage: React.FC<PasswordRecoveryPageProps> = ({ onRe
     if (!supabase) return;
 
     let mounted = true;
-    const recoveryRedirect = isRecoveryRedirect();
+    const passwordSetupRedirect = isPasswordSetupRedirect();
     const callbackQuery = new URLSearchParams(window.location.search);
     const callbackHash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
     const hasAuthCode = callbackQuery.has('code');
@@ -41,8 +41,8 @@ export const PasswordRecoveryPage: React.FC<PasswordRecoveryPageProps> = ({ onRe
     if (callbackError || callbackErrorCode) {
       setRecoveryError(
         callbackErrorCode === 'otp_expired'
-          ? 'This password link has expired or has already been used. Return to the Client Portal, enter your email address, and select “Forgot password?” to receive a fresh link.'
-          : (callbackError || 'This password link could not be verified. Please request a new one from the Client Portal.')
+          ? 'This account link has expired or has already been used. Please contact the firm administrator for a fresh invitation or password-reset link.'
+          : (callbackError || 'This account link could not be verified. Please contact the firm administrator for help.')
       );
     }
 
@@ -54,7 +54,7 @@ export const PasswordRecoveryPage: React.FC<PasswordRecoveryPageProps> = ({ onRe
       if (event === 'PASSWORD_RECOVERY') {
         setIsRecovery(true);
         setError('');
-      } else if (event === 'INITIAL_SESSION' && (recoveryRedirect || hasAuthCode) && session) {
+      } else if (event === 'INITIAL_SESSION' && (passwordSetupRedirect || hasAuthCode) && session) {
         // In PKCE redirects, the code may already have been exchanged before
         // this component mounts. The recovery marker preserves the intent.
         setIsRecovery(true);
@@ -70,7 +70,7 @@ export const PasswordRecoveryPage: React.FC<PasswordRecoveryPageProps> = ({ onRe
         setError(sessionError.message);
         return;
       }
-      if ((recoveryRedirect || hasAuthCode) && data.session) setIsRecovery(true);
+      if ((passwordSetupRedirect || hasAuthCode) && data.session) setIsRecovery(true);
     });
 
     return () => {
@@ -102,19 +102,19 @@ export const PasswordRecoveryPage: React.FC<PasswordRecoveryPageProps> = ({ onRe
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
       if (sessionError) throw sessionError;
       if (!sessionData.session) {
-        throw new Error('Your password-reset session is missing or has expired. Please request a new recovery email.');
+        throw new Error('Your secure account-setup session is missing or has expired. Please request a fresh account link.');
       }
 
       const { error: updateError } = await supabase.auth.updateUser({ password });
       if (updateError) throw updateError;
 
-      setMessage('Your password has been updated successfully. You can now return to the Client Portal and sign in.');
+      setMessage('Your password has been set successfully. You can now return to the appropriate secure portal and sign in.');
       setPassword('');
       setConfirmPassword('');
       await supabase.auth.signOut();
       // Keep the success message visible after signing out.
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'We could not update your password. Please request a new recovery email.');
+      setError(err instanceof Error ? err.message : 'We could not set your password. Please request a fresh account link.');
     } finally {
       setSaving(false);
     }
@@ -131,7 +131,7 @@ export const PasswordRecoveryPage: React.FC<PasswordRecoveryPageProps> = ({ onRe
       <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-[#05070B]/95 px-5 py-10">
         <div className="w-full max-w-md rounded-3xl border border-white/10 bg-[#111722] p-7 shadow-2xl">
           <p className="mb-2 text-xs font-semibold uppercase tracking-[0.24em] text-[#C5A880]">Petersons Advocates · Secure Access</p>
-          <h1 className="mb-2 text-2xl font-semibold text-white">Password link unavailable</h1>
+          <h1 className="mb-2 text-2xl font-semibold text-white">Account link unavailable</h1>
           <p role="alert" className="rounded-xl bg-amber-500/10 p-4 text-sm leading-6 text-amber-100">{recoveryError}</p>
           <p className="mt-5 text-sm leading-6 text-slate-300">For your security, an expired or invalid link cannot be used to set a password.</p>
         </div>
@@ -146,7 +146,7 @@ export const PasswordRecoveryPage: React.FC<PasswordRecoveryPageProps> = ({ onRe
       <div className="w-full max-w-md rounded-3xl border border-white/10 bg-[#111722] p-7 shadow-2xl">
         <p className="mb-2 text-xs font-semibold uppercase tracking-[0.24em] text-[#C5A880]">Petersons Advocates · Secure Access</p>
         <h1 className="mb-2 text-2xl font-semibold text-white">Set your password</h1>
-        <p className="mb-6 text-sm leading-6 text-slate-300">Choose a new password for your client portal account.</p>
+        <p className="mb-6 text-sm leading-6 text-slate-300">Choose a secure password for your Petersons Advocates account.</p>
         {message ? (
           <div className="space-y-5">
             <div className="rounded-xl bg-emerald-500/10 p-4 text-sm leading-6 text-emerald-200">{message}</div>
