@@ -100,6 +100,9 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
   useEffect(() => {
     const { data: { subscription } } = onPortalAuthStateChange((event, session) => {
       if (event === 'INITIAL_SESSION') {
+        // Remember the current identity, but do not assume every Supabase
+        // session belongs to the Client Portal. Admin/advocate recovery and
+        // sign-in flows share this Supabase client.
         setSessionUserId(session?.user?.id ?? null);
       } else if (event === 'SIGNED_OUT') {
         setSessionUserId(null);
@@ -114,7 +117,9 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
   }, []);
 
   useEffect(() => {
-    if (!sessionUserId) return;
+    // The Client Portal must not process sessions while its workspace is closed.
+    // Other workspaces use the same Supabase Auth client.
+    if (!isOpen || !sessionUserId) return;
 
     let cancelled = false;
     const restoreClientSession = async () => {
@@ -147,10 +152,15 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
         setIsAuthenticated(true);
       } catch (error) {
         if (cancelled) return;
-        await signOutPortal();
+        // A profile that is not a client must not be signed out here:
+        // it may be a valid admin or advocate session in another workspace.
+        setIsAuthenticated(false);
+        setAuthenticatedProfile(null);
+        setClientMatters([]);
+        setActiveMatter({} as ClientMatter);
         setAuthError(error instanceof Error
           ? error.message
-          : 'Your saved session could not be restored. Please sign in again.');
+          : 'Your saved client session could not be restored. Please sign in to the Client Portal.');
       } finally {
         if (!cancelled) {
           setIsVerifying(false);
@@ -161,7 +171,7 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
 
     void restoreClientSession();
     return () => { cancelled = true; };
-  }, [sessionUserId]);
+  }, [sessionUserId, isOpen]);
 
   // Compute Unread Notifications Count
   const unreadCount = useMemo(() => {
