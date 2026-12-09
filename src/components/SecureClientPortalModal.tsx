@@ -11,6 +11,7 @@ import {
 import { ClientMatter, MatterDocument, MatterChronologyStep } from '../data/firmData';
 import { getClientMatterDocumentUrl, loadClientPortalMatters } from '../lib/client-portal';
 import { signInWithEmail, getPortalProfile, signOutPortal, onPortalAuthStateChange, type PortalProfile } from '../lib/auth';
+import { requireSupabase } from '../lib/supabase';
 import { useLanguage } from '../context/LanguageContext';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
 import { BiometricVerificationModal } from './BiometricVerificationModal';
@@ -58,6 +59,8 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
   const [password, setPassword] = useState<string>('');
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [resetNotice, setResetNotice] = useState<string | null>(null);
+  const [isSendingReset, setIsSendingReset] = useState(false);
   const [verificationStep, setVerificationStep] = useState<string>('');
   // Legacy passkey screens are retained in code but disabled until server-backed WebAuthn is implemented.
   const [isBiometricModalOpen, setIsBiometricModalOpen] = useState(false);
@@ -217,6 +220,35 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
     } finally {
       setIsVerifying(false);
       setVerificationStep('');
+    }
+  };
+
+  // Send a fresh password-reset email for clients who have not set a password
+  // or whose previous invitation/recovery link has expired.
+  const handleForgotPassword = async () => {
+    setAuthError(null);
+    setResetNotice(null);
+
+    if (!email.trim()) {
+      setAuthError('Enter your account email address first, then select “Forgot password?”.');
+      return;
+    }
+
+    setIsSendingReset(true);
+    try {
+      const redirectTo = `${window.location.origin}/`;
+      const { error } = await requireSupabase().auth.resetPasswordForEmail(
+        email.trim().toLowerCase(),
+        { redirectTo }
+      );
+      if (error) throw error;
+      setResetNotice('If an account exists for this email, a password-reset link has been sent. Open the newest email and use the link promptly.');
+    } catch (error) {
+      setAuthError(error instanceof Error
+        ? error.message
+        : 'We could not send a password-reset email. Please try again or contact the firm.');
+    } finally {
+      setIsSendingReset(false);
     }
   };
 
@@ -412,6 +444,9 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
               </div>
 
               <form onSubmit={handleAuthenticate} className="space-y-4 pt-2">
+                {resetNotice && (
+                  <div role="status" className="p-3 bg-emerald-950/40 border border-emerald-500/30 rounded-xl text-emerald-200 text-xs leading-relaxed">{resetNotice}</div>
+                )}
                 {authError && (
                   <div className="p-3 bg-red-950/40 border border-red-500/40 rounded-xl text-red-200 text-xs flex items-center gap-2">
                     <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
@@ -451,6 +486,17 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
                     <span>{verificationStep}</span>
                   </div>
                 )}
+
+                <div className="flex justify-end -mt-1">
+                  <button
+                    type="button"
+                    onClick={handleForgotPassword}
+                    disabled={isSendingReset || isVerifying}
+                    className="text-xs font-medium text-[#D8BC91] hover:text-[#F0D9B5] underline underline-offset-4 disabled:opacity-50"
+                  >
+                    {isSendingReset ? 'Sending reset link…' : 'Forgot password?'}
+                  </button>
+                </div>
 
                 <button
                   type="submit"
