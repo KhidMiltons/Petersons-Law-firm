@@ -22,8 +22,7 @@ import { ClientVaultModal } from './components/ClientVaultModal';
 import { SecureClientPortalModal } from './components/SecureClientPortalModal';
 import { SearchIndexModal } from './components/SearchIndexModal';
 import { LegalMemoDraftModal } from './components/LegalMemoDraftModal';
-import { AdvocatePortalModal } from './components/AdvocatePortalModal';
-import { FirebaseErrorBoundary } from './components/FirebaseErrorBoundary';
+import { AdminConsoleModal } from './components/AdminConsoleModal';
 import { BackToTopButton } from './components/BackToTopButton';
 import { PasswordRecoveryPage } from './components/PasswordRecoveryPage';
 
@@ -35,7 +34,6 @@ export default function App() {
   const [isMemoDraftOpen, setIsMemoDraftOpen] = useState(false);
   const [memoInitialTopic, setMemoInitialTopic] = useState<string>('');
   const [isAdvocatePortalOpen, setIsAdvocatePortalOpen] = useState(false);
-  const [advocatePortalPreselect, setAdvocatePortalPreselect] = useState<string | undefined>(undefined);
 
   // Active section & journey breadcrumb tracking
   const [activeSection, setActiveSection] = useState<string>('hero');
@@ -172,10 +170,7 @@ export default function App() {
           setMemoInitialTopic('');
           setIsMemoDraftOpen(true);
         }}
-        onOpenAdvocatePortal={() => {
-          setAdvocatePortalPreselect(undefined);
-          setIsAdvocatePortalOpen(true);
-        }}
+        onOpenAdvocatePortal={() => setIsAdvocatePortalOpen(true)}
       />
 
       {/* Persistent Global Breadcrumb Navigation & Browsing Journey Tracker */}
@@ -224,10 +219,6 @@ export default function App() {
         {/* Roll of Advocates & Legal Partners */}
         <AdvocatesTeam
           onOpenConsultation={handleOpenConsultation}
-          onOpenAdvocatePortal={(advocateId) => {
-            setAdvocatePortalPreselect(advocateId);
-            setIsAdvocatePortalOpen(true);
-          }}
         />
 
         {/* Landmark Judicial Precedents & Milestone Transactions */}
@@ -305,10 +296,7 @@ export default function App() {
           setMemoInitialTopic('');
           setIsMemoDraftOpen(true);
         }}
-        onOpenAdvocatePortal={() => {
-          setAdvocatePortalPreselect(undefined);
-          setIsAdvocatePortalOpen(true);
-        }}
+        onOpenAdvocatePortal={() => setIsAdvocatePortalOpen(true)}
       />
 
       {/* Privileged Attorney-Client Consultation & Intake Modal */}
@@ -367,18 +355,11 @@ export default function App() {
         initialTopic={memoInitialTopic}
       />
 
-      {/* Advocate & Managing Partner Admin Portal Modal */}
-      <FirebaseErrorBoundary
-        onReset={() => {
-          setIsAdvocatePortalOpen(false);
-        }}
-      >
-        <AdvocatePortalModal
-          isOpen={isAdvocatePortalOpen}
-          onClose={() => setIsAdvocatePortalOpen(false)}
-          preselectAdvocateId={advocatePortalPreselect}
-        />
-      </FirebaseErrorBoundary>
+      {/* Supabase-authorised firm Admin Console */}
+      <AdminConsoleModal
+        isOpen={isAdvocatePortalOpen}
+        onClose={() => setIsAdvocatePortalOpen(false)}
+      />
 
       <PasswordRecoveryPage
         onReturnToLogin={() => {
