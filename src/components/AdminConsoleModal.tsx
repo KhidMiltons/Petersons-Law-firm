@@ -40,6 +40,16 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
     setLoading(true);
     setError('');
     try {
+      // A signed-out visitor should see the login form without an auth error.
+      const { data: { session }, error: sessionError } = await client.auth.getSession();
+      if (sessionError) throw sessionError;
+      if (!session) {
+        setProfile(null);
+        setMatters([]);
+        return;
+      }
+
+      // Once a session exists, verify the identity with the Auth server.
       const { data: { user }, error: userError } = await client.auth.getUser();
       if (userError) throw userError;
       if (!user) {
