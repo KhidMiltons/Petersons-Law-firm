@@ -296,10 +296,7 @@ export default function App() {
           setMemoInitialTopic('');
           setIsMemoDraftOpen(true);
         }}
-        onOpenAdvocatePortal={() => {
-          setAdvocatePortalPreselect(undefined);
-          setIsAdvocatePortalOpen(true);
-        }}
+        onOpenAdvocatePortal={() => setIsAdvocatePortalOpen(true)}
       />
 
       {/* Privileged Attorney-Client Consultation & Intake Modal */}
