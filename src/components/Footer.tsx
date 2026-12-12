@@ -10,13 +10,13 @@ interface FooterProps {
   onOpenConsultation: () => void;
   onOpenVault: () => void;
   onOpenMemoDraft?: () => void;
-  onOpenAdvocatePortal?: () => void;
+  onOpenAdminConsole?: () => void;
 }
 
 export const Footer: React.FC<FooterProps> = ({
   onOpenVault,
   onOpenMemoDraft,
-  onOpenAdvocatePortal,
+  onOpenAdminConsole,
 }) => {
   const { language, t } = useLanguage();
   const [urlCopied, setUrlCopied] = useState(false);
@@ -224,11 +224,11 @@ export const Footer: React.FC<FooterProps> = ({
                   </button>
                 </li>
               )}
-              {onOpenAdvocatePortal && (
+              {onOpenAdminConsole && (
                 <li>
-                  <button onClick={onOpenAdvocatePortal} className="text-[#8C6D3B] dark:text-[#C5A880] hover:text-[#121A28] dark:hover:text-[#DFBE82] transition-colors flex items-center gap-1.5 cursor-pointer">
+                  <button onClick={onOpenAdminConsole} className="text-[#8C6D3B] dark:text-[#C5A880] hover:text-[#121A28] dark:hover:text-[#DFBE82] transition-colors flex items-center gap-1.5 cursor-pointer">
                     <Briefcase className="w-3.5 h-3.5" />
-                    <span>{language === 'sw' ? 'Tovuti ya Mawakili & Admin' : 'Advocate & Admin Portal'}</span>
+                    <span>{language === 'sw' ? 'Dashibodi ya Msimamizi' : 'Admin Console'}</span>
                   </button>
                 </li>
               )}

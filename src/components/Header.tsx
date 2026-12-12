@@ -299,14 +299,14 @@ export const Header: React.FC<HeaderProps> = ({
                   </button>
                 )}
 
-                {/* Advocate & Admin Portal (Icon-only on lg/xl so 1280px bar remains overflow-free) */}
+                {/* Dedicated Advocate Portal entry in the header */}
                 {onOpenAdvocatePortal && (
                   <button
                     type="button"
                     onClick={onOpenAdvocatePortal}
                     className="hidden lg:inline-flex items-center gap-1.5 p-1.5 rounded-lg bg-[#101622] hover:bg-[#162030] border border-[#C5A880]/40 hover:border-[#C5A880] text-xs font-medium text-[#E4C999] hover:text-white transition-all whitespace-nowrap shrink-0 cursor-pointer"
-                    title={language === 'sw' ? 'Tovuti ya Mawakili na Admin' : 'Advocate & Admin Portal'}
-                    aria-label={language === 'sw' ? 'Tovuti ya Mawakili na Admin' : 'Advocate & Admin Portal'}
+                    title={language === 'sw' ? 'Tovuti ya Wakili' : 'Advocate Portal'}
+                    aria-label={language === 'sw' ? 'Tovuti ya Wakili' : 'Advocate Portal'}
                   >
                     <Briefcase className="w-3.5 h-3.5 text-[#C5A880] shrink-0" />
                   </button>
@@ -494,7 +494,7 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
               )}
 
-              {/* Advocate & Admin Portal inside Drawer */}
+              {/* Dedicated Advocate Portal inside Drawer */}
               {onOpenAdvocatePortal && (
                 <button
                   type="button"
@@ -507,7 +507,7 @@ export const Header: React.FC<HeaderProps> = ({
                   <span className="flex items-center gap-2 min-w-0">
                     <Briefcase className="w-4 h-4 text-[#C5A880] shrink-0" />
                     <span className="truncate whitespace-nowrap">
-                      {language === 'sw' ? 'Tovuti ya Mawakili & Admin' : 'Advocate & Admin Portal'}
+                      {language === 'sw' ? 'Tovuti ya Wakili' : 'Advocate Portal'}
                     </span>
                   </span>
                   <span className="text-[10px] font-mono text-[#C5A880] whitespace-nowrap shrink-0">
