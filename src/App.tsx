@@ -172,7 +172,7 @@ export default function App() {
           setMemoInitialTopic('');
           setIsMemoDraftOpen(true);
         }}
-        onOpenAdminConsole={() => setIsAdminConsoleOpen(true)}
+        onOpenAdvocatePortal={() => setIsAdvocatePortalOpen(true)}
       />
 
       {/* Persistent Global Breadcrumb Navigation & Browsing Journey Tracker */}
@@ -298,7 +298,7 @@ export default function App() {
           setMemoInitialTopic('');
           setIsMemoDraftOpen(true);
         }}
-        onOpenAdvocatePortal={() => setIsAdvocatePortalOpen(true)}
+        onOpenAdminConsole={() => setIsAdminConsoleOpen(true)}
       />
 
       {/* Privileged Attorney-Client Consultation & Intake Modal */}
