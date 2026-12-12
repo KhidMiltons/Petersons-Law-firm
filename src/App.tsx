@@ -23,6 +23,7 @@ import { SecureClientPortalModal } from './components/SecureClientPortalModal';
 import { SearchIndexModal } from './components/SearchIndexModal';
 import { LegalMemoDraftModal } from './components/LegalMemoDraftModal';
 import { AdminConsoleModal } from './components/AdminConsoleModal';
+import { SupabaseAdvocatePortalModal } from './components/SupabaseAdvocatePortalModal';
 import { BackToTopButton } from './components/BackToTopButton';
 import { PasswordRecoveryPage } from './components/PasswordRecoveryPage';
 
@@ -34,6 +35,7 @@ export default function App() {
   const [isMemoDraftOpen, setIsMemoDraftOpen] = useState(false);
   const [memoInitialTopic, setMemoInitialTopic] = useState<string>('');
   const [isAdvocatePortalOpen, setIsAdvocatePortalOpen] = useState(false);
+  const [isAdminConsoleOpen, setIsAdminConsoleOpen] = useState(false);
 
   // Active section & journey breadcrumb tracking
   const [activeSection, setActiveSection] = useState<string>('hero');
@@ -170,7 +172,7 @@ export default function App() {
           setMemoInitialTopic('');
           setIsMemoDraftOpen(true);
         }}
-        onOpenAdvocatePortal={() => setIsAdvocatePortalOpen(true)}
+        onOpenAdminConsole={() => setIsAdminConsoleOpen(true)}
       />
 
       {/* Persistent Global Breadcrumb Navigation & Browsing Journey Tracker */}
@@ -356,9 +358,14 @@ export default function App() {
       />
 
       {/* Supabase-authorised firm Admin Console */}
-      <AdminConsoleModal
+      <SupabaseAdvocatePortalModal
         isOpen={isAdvocatePortalOpen}
         onClose={() => setIsAdvocatePortalOpen(false)}
+      />
+
+      <AdminConsoleModal
+        isOpen={isAdminConsoleOpen}
+        onClose={() => setIsAdminConsoleOpen(false)}
       />
 
       <PasswordRecoveryPage
