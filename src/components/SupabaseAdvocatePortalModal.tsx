@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertCircle, BriefcaseBusiness, CalendarClock, FilePlus2, FileText, LogOut, RefreshCw, ShieldCheck, UserRound, Upload, X } from 'lucide-react';
 import { requireSupabase } from '../lib/supabase';
 import { registerAdvocate } from '../lib/auth';
+import { AdvocatePublicProfileEditor } from './AdvocatePublicProfileEditor';
 
 type AdvocateProfile = {
   id: string; email: string | null; full_name: string; phone: string | null;
@@ -12,10 +13,10 @@ type MatterProposal = { id: string; client_name: string; client_email: string; t
 type Certificate = { id: string; certificate_number: string; certificate_year: number; expiry_date: string; file_name: string; status: string; admin_note: string; created_at: string };
 
 interface SupabaseAdvocatePortalModalProps { isOpen: boolean; onClose: () => void; }
-const field = 'mt-1 w-full rounded-xl border border-slate-200 bg-white px-3.5 py-3 text-sm text-slate-800 outline-none transition focus:border-[#b89b70] focus:ring-2 focus:ring-[#b89b70]/15';
-const label = 'block text-xs font-medium text-slate-600';
+const field = 'mt-1 w-full rounded-xl border border-white/10 bg-[#0E1624] px-3.5 py-3 text-sm text-[#E8EDF5] outline-none transition focus:border-[#b89b70] focus:ring-2 focus:ring-[#b89b70]/15';
+const label = 'block text-xs font-medium text-slate-300';
 const buttonPrimary = 'inline-flex items-center justify-center gap-2 rounded-xl bg-[#b89b70] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#a98a5e] disabled:cursor-not-allowed disabled:opacity-50';
-const buttonSecondary = 'inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50';
+const buttonSecondary = 'inline-flex items-center justify-center gap-2 rounded-xl border border-white/10 bg-[#0E1624] px-4 py-3 text-sm font-medium text-slate-200 transition hover:bg-[#111B2A] disabled:opacity-50';
 
 export const SupabaseAdvocatePortalModal: React.FC<SupabaseAdvocatePortalModalProps> = ({ isOpen, onClose }) => {
   const [email,setEmail]=useState(''); const [password,setPassword]=useState('');
@@ -122,37 +123,38 @@ export const SupabaseAdvocatePortalModal: React.FC<SupabaseAdvocatePortalModalPr
 
   if(!isOpen)return null;
   return <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/45 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-label="Advocate Portal">
-    <section className="relative flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-[#f8f7f4] text-slate-800 shadow-2xl">
-      <header className="flex items-center justify-between border-b border-slate-200 bg-white px-5 py-4 sm:px-7">
+    <section className="relative flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0B111C] text-[#E8EDF5] shadow-2xl">
+      <header className="flex items-center justify-between border-b border-white/10 bg-[#0E1624] px-5 py-4 sm:px-7">
         <div className="flex min-w-0 items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#b89b70]/15 text-[#94774f]"><BriefcaseBusiness size={20}/></div>
-          <div><h2 className="font-serif text-lg font-semibold text-slate-900">Petersons Advocates</h2><p className="text-xs text-slate-500">{profile?profile.full_name:'Advocate Portal'}</p></div></div>
+          <div><h2 className="font-serif text-lg font-semibold text-white">Petersons Advocates</h2><p className="text-xs text-slate-400">{profile?profile.full_name:'Advocate Portal'}</p></div></div>
         <div className="flex items-center gap-2">{profile&&<button type="button" onClick={handleSignOut} disabled={submitting} className={buttonSecondary}><LogOut size={14}/> Sign out</button>}
-          <button type="button" onClick={onClose} aria-label="Close Advocate Portal" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100"><X size={19}/></button></div>
+          <button type="button" onClick={onClose} aria-label="Close Advocate Portal" className="rounded-lg p-2 text-slate-400 hover:bg-[#172337]"><X size={19}/></button></div>
       </header>
       <main className="overflow-y-auto p-4 sm:p-7">
         {error&&<div role="alert" className="mb-5 flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"><AlertCircle size={18} className="mt-0.5 shrink-0"/><span>{error}</span></div>}
         {notice&&<div role="status" className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</div>}
-        {loading?<div className="flex min-h-48 items-center justify-center gap-3 text-sm text-slate-500"><RefreshCw size={18} className="animate-spin"/> Loading your workspace…</div>
+        {loading?<div className="flex min-h-48 items-center justify-center gap-3 text-sm text-slate-400"><RefreshCw size={18} className="animate-spin"/> Loading your workspace…</div>
         :profile?<div className="space-y-6">
           {certificateWarning&&<div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><CalendarClock size={19} className="mt-0.5 shrink-0"/><div><p className="font-semibold">Your practising certificate is nearing expiry</p><p className="mt-1">Your approved certificate expires on {new Date(latestApprovedCertificate!.expiry_date+'T00:00:00').toLocaleDateString('en-KE')}{daysToExpiry!>=0? ` (in ${daysToExpiry} days)`:' (expired)'}. Please upload your renewed certificate for administrator approval.</p></div></div>}
           {!latestApprovedCertificate&&<div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><ShieldCheck size={19} className="mt-0.5 shrink-0"/><div><p className="font-semibold">Practising certificate required</p><p className="mt-1">Upload your current annual practising certificate. The firm administrator must verify and approve it.</p></div></div>}
           <div className="grid gap-4 sm:grid-cols-3">
-            <div className="rounded-xl border border-slate-200 bg-white p-5"><p className="text-xs text-slate-500">Assigned matters</p><p className="mt-2 text-3xl font-semibold text-slate-900">{matters.length}</p></div>
-            <div className="rounded-xl border border-slate-200 bg-white p-5"><p className="text-xs text-slate-500">Matter proposals</p><p className="mt-2 text-3xl font-semibold text-slate-900">{proposals.filter(p=>p.status==='pending').length}<span className="ml-2 text-xs font-normal text-slate-500">awaiting review</span></p></div>
-            <div className="rounded-xl border border-slate-200 bg-white p-5"><p className="text-xs text-slate-500">Practising certificate</p><p className="mt-2 text-lg font-semibold text-slate-900">{latestApprovedCertificate?latestApprovedCertificate.status==='approved'?'Approved':'Review required':'Not yet approved'}</p></div>
+            <div className="rounded-xl border border-white/10 bg-[#0E1624] p-5"><p className="text-xs text-slate-400">Assigned matters</p><p className="mt-2 text-3xl font-semibold text-white">{matters.length}</p></div>
+            <div className="rounded-xl border border-white/10 bg-[#0E1624] p-5"><p className="text-xs text-slate-400">Matter proposals</p><p className="mt-2 text-3xl font-semibold text-white">{proposals.filter(p=>p.status==='pending').length}<span className="ml-2 text-xs font-normal text-slate-400">awaiting review</span></p></div>
+            <div className="rounded-xl border border-white/10 bg-[#0E1624] p-5"><p className="text-xs text-slate-400">Practising certificate</p><p className="mt-2 text-lg font-semibold text-white">{latestApprovedCertificate?latestApprovedCertificate.status==='approved'?'Approved':'Review required':'Not yet approved'}</p></div>
           </div>
-          <section className="rounded-xl border border-slate-200 bg-white p-5">
-            <div className="mb-4 flex items-center gap-2"><UserRound size={18} className="text-[#a4875e]"/><div><h3 className="font-semibold text-slate-900">My professional profile</h3><p className="text-xs text-slate-500">Keep your contact and professional details current.</p></div></div>
+          <section className="rounded-xl border border-white/10 bg-[#0E1624] p-5">
+            <div className="mb-4 flex items-center gap-2"><UserRound size={18} className="text-[#a4875e]"/><div><h3 className="font-semibold text-white">My professional profile</h3><p className="text-xs text-slate-400">Keep your contact and professional details current.</p></div></div>
             <form onSubmit={handleSaveProfile} className="grid gap-4 sm:grid-cols-2">
               <label className={label}>Full name<input required value={profileForm.full_name} onChange={e=>setProfileForm({...profileForm,full_name:e.target.value})} className={field}/></label>
-              <label className={label}>Email address<input disabled value={profile.email||''} className={field+' bg-slate-50 text-slate-500'}/></label>
+              <label className={label}>Email address<input disabled value={profile.email||''} className={field+' bg-[#111B2A] text-slate-400'}/></label>
               <label className={label}>Phone number<input value={profileForm.phone} onChange={e=>setProfileForm({...profileForm,phone:e.target.value})} className={field}/></label>
               <label className={label}>LSK / professional registration number<input value={profileForm.professional_registration_number} onChange={e=>setProfileForm({...profileForm,professional_registration_number:e.target.value})} className={field}/></label>
               <div className="sm:col-span-2"><button disabled={submitting} className={buttonPrimary}>Save profile details</button></div>
             </form>
           </section>
-          <section className="rounded-xl border border-slate-200 bg-white p-5">
-            <div className="mb-4 flex items-center justify-between gap-3"><div className="flex items-center gap-2"><FilePlus2 size={18} className="text-[#a4875e]"/><div><h3 className="font-semibold text-slate-900">Submit a new matter</h3><p className="text-xs text-slate-500">Proposals are reviewed by the administrator before entering the firm matter register.</p></div></div></div>
+          <AdvocatePublicProfileEditor advocateId={profile.id} fullName={profileForm.full_name} registrationNumber={profileForm.professional_registration_number}/>
+          <section className="rounded-xl border border-white/10 bg-[#0E1624] p-5">
+            <div className="mb-4 flex items-center justify-between gap-3"><div className="flex items-center gap-2"><FilePlus2 size={18} className="text-[#a4875e]"/><div><h3 className="font-semibold text-white">Submit a new matter</h3><p className="text-xs text-slate-400">Proposals are reviewed by the administrator before entering the firm matter register.</p></div></div></div>
             <form onSubmit={handleSubmitProposal} className="grid gap-3 sm:grid-cols-2">
               <label className={label}>Client full name<input required value={proposalForm.client_name} onChange={e=>setProposalForm({...proposalForm,client_name:e.target.value})} className={field}/></label>
               <label className={label}>Client email<input required type="email" value={proposalForm.client_email} onChange={e=>setProposalForm({...proposalForm,client_email:e.target.value})} className={field}/></label>
@@ -164,32 +166,32 @@ export const SupabaseAdvocatePortalModal: React.FC<SupabaseAdvocatePortalModalPr
               <div className="sm:col-span-2"><button disabled={submitting} className={buttonPrimary}>{submitting?'Submitting…':'Submit for administrator approval'}</button></div>
             </form>
           </section>
-          <section className="rounded-xl border border-slate-200 bg-white p-5">
-            <div className="mb-4 flex items-center gap-2"><Upload size={18} className="text-[#a4875e]"/><div><h3 className="font-semibold text-slate-900">Annual practising certificate</h3><p className="text-xs text-slate-500">Upload a PDF, JPG or PNG. Maximum 10 MB. Approval is required.</p></div></div>
+          <section className="rounded-xl border border-white/10 bg-[#0E1624] p-5">
+            <div className="mb-4 flex items-center gap-2"><Upload size={18} className="text-[#a4875e]"/><div><h3 className="font-semibold text-white">Annual practising certificate</h3><p className="text-xs text-slate-400">Upload a PDF, JPG or PNG. Maximum 10 MB. Approval is required.</p></div></div>
             <form onSubmit={handleUploadCertificate} className="grid gap-3 sm:grid-cols-2">
               <label className={label}>Certificate number<input required value={certificateForm.certificate_number} onChange={e=>setCertificateForm({...certificateForm,certificate_number:e.target.value})} className={field}/></label>
               <label className={label}>Certificate year<input required type="number" min="2000" max="2100" value={certificateForm.certificate_year} onChange={e=>setCertificateForm({...certificateForm,certificate_year:e.target.value})} className={field}/></label>
               <label className={label}>Expiry date<input required type="date" value={certificateForm.expiry_date} onChange={e=>setCertificateForm({...certificateForm,expiry_date:e.target.value})} className={field}/></label>
-              <label className={label}>Certificate file<input required type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={e=>setCertificateForm({...certificateForm,file:e.target.files?.[0]||null})} className="mt-2 block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-xs file:font-medium file:text-slate-700"/></label>
+              <label className={label}>Certificate file<input required type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" onChange={e=>setCertificateForm({...certificateForm,file:e.target.files?.[0]||null})} className="mt-2 block w-full text-xs text-slate-300 file:mr-3 file:rounded-lg file:border-0 file:bg-[#172337] file:px-3 file:py-2 file:text-xs file:font-medium file:text-slate-200"/></label>
               <div className="sm:col-span-2"><button disabled={submitting||!certificateForm.file} className={buttonPrimary}>{submitting?'Uploading…':'Upload for administrator approval'}</button></div>
             </form>
-            <div className="mt-5 space-y-2">{certificates.length?certificates.map(cert=><div key={cert.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-100 bg-slate-50 p-3">
-              <div><p className="text-sm font-medium text-slate-800">{cert.file_name}</p><p className="text-xs text-slate-500">Year {cert.certificate_year} · Expires {new Date(cert.expiry_date+'T00:00:00').toLocaleDateString('en-KE')} · {cert.certificate_number}</p><p className="mt-1 text-xs capitalize text-slate-600">Status: {cert.status}{cert.admin_note?' · '+cert.admin_note:''}</p></div>
+            <div className="mt-5 space-y-2">{certificates.length?certificates.map(cert=><div key={cert.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-[#111B2A] p-3">
+              <div><p className="text-sm font-medium text-[#E8EDF5]">{cert.file_name}</p><p className="text-xs text-slate-400">Year {cert.certificate_year} · Expires {new Date(cert.expiry_date+'T00:00:00').toLocaleDateString('en-KE')} · {cert.certificate_number}</p><p className="mt-1 text-xs capitalize text-slate-300">Status: {cert.status}{cert.admin_note?' · '+cert.admin_note:''}</p></div>
               <button type="button" onClick={()=>void openCertificate(cert)} className={buttonSecondary}><FileText size={14}/> View file</button>
-            </div>):<p className="text-sm text-slate-500">No practising certificates have been uploaded yet.</p>}</div>
+            </div>):<p className="text-sm text-slate-400">No practising certificates have been uploaded yet.</p>}</div>
           </section>
           <section className="grid gap-5 lg:grid-cols-2">
-            <div className="rounded-xl border border-slate-200 bg-white p-5"><div className="mb-4 flex items-center justify-between"><h3 className="font-semibold text-slate-900">My assigned matters</h3><button type="button" onClick={()=>void loadWorkspace()} className="text-xs text-slate-500 hover:text-slate-900"><RefreshCw size={14}/></button></div>
-              {matters.length?matters.map(m=><article key={m.id} className="border-t border-slate-100 py-3 first:border-0"><div className="flex flex-wrap justify-between gap-2"><p className="text-sm font-medium text-slate-800">{m.title}</p><span className="text-xs capitalize text-slate-500">{m.status.replaceAll('_',' ')}</span></div><p className="mt-1 text-xs text-slate-500">{m.reference} · {m.forum||'Forum not recorded'}</p><p className="mt-1 text-xs text-slate-500">Next hearing: {m.next_hearing_at?new Date(m.next_hearing_at).toLocaleString('en-KE'):'Not scheduled'}</p></article>):<p className="text-sm text-slate-500">No matters have been assigned to your account yet.</p>}
+            <div className="rounded-xl border border-white/10 bg-[#0E1624] p-5"><div className="mb-4 flex items-center justify-between"><h3 className="font-semibold text-white">My assigned matters</h3><button type="button" onClick={()=>void loadWorkspace()} className="text-xs text-slate-400 hover:text-white"><RefreshCw size={14}/></button></div>
+              {matters.length?matters.map(m=><article key={m.id} className="border-t border-slate-100 py-3 first:border-0"><div className="flex flex-wrap justify-between gap-2"><p className="text-sm font-medium text-[#E8EDF5]">{m.title}</p><span className="text-xs capitalize text-slate-400">{m.status.replaceAll('_',' ')}</span></div><p className="mt-1 text-xs text-slate-400">{m.reference} · {m.forum||'Forum not recorded'}</p><p className="mt-1 text-xs text-slate-400">Next hearing: {m.next_hearing_at?new Date(m.next_hearing_at).toLocaleString('en-KE'):'Not scheduled'}</p></article>):<p className="text-sm text-slate-400">No matters have been assigned to your account yet.</p>}
             </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-5"><h3 className="mb-4 font-semibold text-slate-900">Matter submissions</h3>
-              {proposals.length?proposals.map(p=><article key={p.id} className="border-t border-slate-100 py-3 first:border-0"><div className="flex flex-wrap justify-between gap-2"><p className="text-sm font-medium text-slate-800">{p.title}</p><span className={'text-xs capitalize '+(p.status==='approved'?'text-emerald-700':p.status==='rejected'?'text-rose-700':'text-amber-700')}>{p.status}</span></div><p className="mt-1 text-xs text-slate-500">{p.client_name} · {p.client_email} · {new Date(p.created_at).toLocaleDateString('en-KE')}</p>{p.admin_note&&<p className="mt-1 text-xs text-slate-600">Administrator: {p.admin_note}</p>}</article>):<p className="text-sm text-slate-500">You have not submitted any proposed matters.</p>}
+            <div className="rounded-xl border border-white/10 bg-[#0E1624] p-5"><h3 className="mb-4 font-semibold text-white">Matter submissions</h3>
+              {proposals.length?proposals.map(p=><article key={p.id} className="border-t border-slate-100 py-3 first:border-0"><div className="flex flex-wrap justify-between gap-2"><p className="text-sm font-medium text-[#E8EDF5]">{p.title}</p><span className={'text-xs capitalize '+(p.status==='approved'?'text-emerald-700':p.status==='rejected'?'text-rose-700':'text-amber-700')}>{p.status}</span></div><p className="mt-1 text-xs text-slate-400">{p.client_name} · {p.client_email} · {new Date(p.created_at).toLocaleDateString('en-KE')}</p>{p.admin_note&&<p className="mt-1 text-xs text-slate-300">Administrator: {p.admin_note}</p>}</article>):<p className="text-sm text-slate-400">You have not submitted any proposed matters.</p>}
             </div>
           </section>
-          <p className="text-xs leading-5 text-slate-500">Matter proposals and practising certificates remain pending until reviewed by the firm administrator. Your access is limited to matters assigned to your advocate account.</p>
+          <p className="text-xs leading-5 text-slate-400">Matter proposals and practising certificates remain pending until reviewed by the firm administrator. Your access is limited to matters assigned to your advocate account.</p>
         </div>
         :<div className="mx-auto max-w-md py-8">
-          <div className="mb-6 text-center"><div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#b89b70]/15 text-[#94774f]"><BriefcaseBusiness size={25}/></div><h3 className="font-serif text-2xl text-slate-900">{isRegistering?'Advocate registration':'Advocate sign in'}</h3><p className="mt-2 text-sm text-slate-500">Secure access for authorised Petersons Advocates professionals.</p></div>
+          <div className="mb-6 text-center"><div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#b89b70]/15 text-[#94774f]"><BriefcaseBusiness size={25}/></div><h3 className="font-serif text-2xl text-white">{isRegistering?'Advocate registration':'Advocate sign in'}</h3><p className="mt-2 text-sm text-slate-400">Secure access for authorised Petersons Advocates professionals.</p></div>
           {isRegistering?<form onSubmit={handleRegistration} className="space-y-4">
             <label className={label}>Full legal name<input required value={registrationName} onChange={e=>setRegistrationName(e.target.value)} className={field}/></label>
             <label className={label}>Professional email<input required type="email" value={email} onChange={e=>setEmail(e.target.value)} className={field}/></label>
@@ -203,7 +205,7 @@ export const SupabaseAdvocatePortalModal: React.FC<SupabaseAdvocatePortalModalPr
             <label className={label}>Password<input required type="password" autoComplete="current-password" value={password} onChange={e=>setPassword(e.target.value)} className={field}/></label>
             <button disabled={submitting} className={buttonPrimary+' w-full'}>{submitting?'Signing in…':'Sign in to Advocate Portal'}</button>
           </form><button type="button" onClick={()=>{setIsRegistering(true);setNotice('');setError('');}} className={buttonSecondary+' mt-4 w-full'}>Register as an advocate</button>
-          <p className="mt-5 text-center text-xs text-slate-500">New applications require email verification and administrator approval.</p></>}
+          <p className="mt-5 text-center text-xs text-slate-400">New applications require email verification and administrator approval.</p></>}
         </div>}
       </main>
     </section>
