@@ -632,11 +632,16 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
                 )}
               </section>
 
-              <div id="admin-overview" className="scroll-mt-4 grid gap-4 sm:grid-cols-3">
-                <div className="rounded-xl bg-white/[0.04] p-5"><p className="text-xs uppercase tracking-widest text-slate-400">Total matters</p><p className="mt-2 text-3xl font-semibold text-[#d6bd98]">{matters.length}</p></div>
-                <div className="rounded-xl bg-white/[0.04] p-5"><p className="text-xs uppercase tracking-widest text-slate-400">Open matters</p><p className="mt-2 text-3xl font-semibold text-[#d6bd98]">{matters.filter((matter) => !['closed', 'archived'].includes(matter.status)).length}</p></div>
-                <div className="rounded-xl bg-white/[0.04] p-5"><p className="text-xs uppercase tracking-widest text-slate-400">Active clients</p><p className="mt-2 text-3xl font-semibold text-[#d6bd98]">{clients.length}</p><p className="mt-1 text-xs text-slate-500">Existing active client accounts</p></div>
-              </div>
+              <section id="admin-overview" className="scroll-mt-4 space-y-4">
+                <div><p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#c5a880]">Firm administration</p><h3 className="mt-1 font-serif text-2xl text-white">Workspace overview</h3><p className="mt-1 text-sm text-slate-400">A clear view of firm activity, client accounts and advocate capacity.</p></div>
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                  <div className="rounded-xl border border-white/10 bg-[#0E1624] p-5"><p className="text-xs uppercase tracking-widest text-slate-400">Total matters</p><p className="mt-2 text-3xl font-semibold text-[#d6bd98]">{matters.length}</p></div>
+                  <div className="rounded-xl border border-white/10 bg-[#0E1624] p-5"><p className="text-xs uppercase tracking-widest text-slate-400">Open matters</p><p className="mt-2 text-3xl font-semibold text-[#d6bd98]">{matters.filter((matter) => !['closed', 'archived'].includes(matter.status)).length}</p></div>
+                  <div className="rounded-xl border border-white/10 bg-[#0E1624] p-5"><p className="text-xs uppercase tracking-widest text-slate-400">Active clients</p><p className="mt-2 text-3xl font-semibold text-[#d6bd98]">{activeClients.length}</p></div>
+                  <div className="rounded-xl border border-white/10 bg-[#0E1624] p-5"><p className="text-xs uppercase tracking-widest text-slate-400">Active advocates</p><p className="mt-2 text-3xl font-semibold text-[#d6bd98]">{advocates.filter((item) => item.account_status === 'active').length}</p></div>
+                  <div className="rounded-xl border border-white/10 bg-[#0E1624] p-5"><p className="text-xs uppercase tracking-widest text-slate-400">Pending approvals</p><p className="mt-2 text-3xl font-semibold text-[#d6bd98]">{profiles.filter((item) => item.account_status === 'pending').length}</p></div>
+                </div>
+              </section>
 
               <div id="admin-matters" className="scroll-mt-4 flex flex-wrap items-center justify-between gap-3">
                 <h3 className="flex items-center gap-2 font-medium"><BriefcaseBusiness size={17} className="text-[#c5a880]" /> Matter management</h3>
