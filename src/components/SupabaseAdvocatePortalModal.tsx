@@ -3,6 +3,7 @@ import { AlertCircle, BriefcaseBusiness, CalendarClock, FilePlus2, FileText, Log
 import { requireSupabase } from '../lib/supabase';
 import { registerAdvocate } from '../lib/auth';
 import { AdvocatePublicProfileEditor } from './AdvocatePublicProfileEditor';
+import { AdvocateJobsPanel } from './AdvocateJobsPanel';
 
 type AdvocateProfile = {
   id: string; email: string | null; full_name: string; phone: string | null;
@@ -153,6 +154,7 @@ export const SupabaseAdvocatePortalModal: React.FC<SupabaseAdvocatePortalModalPr
             </form>
           </section>
           <AdvocatePublicProfileEditor advocateId={profile.id} fullName={profileForm.full_name} registrationNumber={profileForm.professional_registration_number}/>
+          <AdvocateJobsPanel advocateId={profile.id}/>
           <section className="rounded-xl border border-white/10 bg-[#0E1624] p-5">
             <div className="mb-4 flex items-center justify-between gap-3"><div className="flex items-center gap-2"><FilePlus2 size={18} className="text-[#a4875e]"/><div><h3 className="font-semibold text-white">Submit a new matter</h3><p className="text-xs text-slate-400">Proposals are reviewed by the administrator before entering the firm matter register.</p></div></div></div>
             <form onSubmit={handleSubmitProposal} className="grid gap-3 sm:grid-cols-2">
