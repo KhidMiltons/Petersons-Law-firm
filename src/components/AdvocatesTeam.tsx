@@ -30,6 +30,7 @@ export const AdvocatesTeam: React.FC<AdvocatesTeamProps> = ({ onOpenConsultation
   const [activeAdvocate, setActiveAdvocate] = useState<PublicAdvocate | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [failedPhotoIds, setFailedPhotoIds] = useState<string[]>([]);
 
   const loadAdvocates = useCallback(async () => {
     setLoading(true);
@@ -43,6 +44,7 @@ export const AdvocatesTeam: React.FC<AdvocatesTeamProps> = ({ onOpenConsultation
         .not('owner_uid', 'is', null)
         .order('name', { ascending: true });
       if (queryError) throw queryError;
+      setFailedPhotoIds([]);
       setAdvocates((data || []) as PublicAdvocate[]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'The advocate directory is temporarily unavailable.');
@@ -94,7 +96,7 @@ export const AdvocatesTeam: React.FC<AdvocatesTeamProps> = ({ onOpenConsultation
                   </div>
                   <div className="mb-4 flex items-center gap-4">
                     <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#C5A880]/40 bg-[#141D2D] font-cinzel text-lg font-bold text-[#C5A880]">
-                      {advocate.photo_url ? <img src={advocate.photo_url} alt={advocate.name} className="h-full w-full object-cover"/> : initials(advocate.name)}
+                      {advocate.photo_url && !failedPhotoIds.includes(advocate.id) ? <img src={advocate.photo_url} alt={advocate.name} loading="lazy" className="h-full w-full object-cover" onError={() => setFailedPhotoIds((current) => current.includes(advocate.id) ? current : [...current, advocate.id])}/> : initials(advocate.name)}
                     </div>
                     <div className="min-w-0">
                       <h3 className="font-cinzel text-lg font-bold leading-snug text-white">{advocate.name}</h3>
