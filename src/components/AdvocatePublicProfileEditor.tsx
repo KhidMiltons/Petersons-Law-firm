@@ -34,7 +34,7 @@ export const AdvocatePublicProfileEditor: React.FC<{ advocateId:string; fullName
       <div className="sm:col-span-2 rounded-xl border border-[#C5A880]/25 bg-[#111B2A] p-4">
         <div className="flex flex-wrap items-center gap-4">
           <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#C5A880]/60 bg-[#0B111C] text-2xl font-semibold text-[#C5A880]">
-            {row?.photo_url ? <img src={row.photo_url} alt="Current advocate profile" className="h-full w-full object-cover"/> : (fullName||'A').split(/\\s+/).slice(0,2).map(part=>part[0]).join('').toUpperCase()}
+            {row?.photo_url ? <img src={row.photo_url} alt="Current advocate profile" className="h-full w-full object-cover"/> : (fullName||'A').split(/\s+/).slice(0,2).map(part=>part[0]).join('').toUpperCase()}
           </div>
           <div className="min-w-0 flex-1">
             <p className="text-sm font-semibold text-white">Upload profile picture</p>
