@@ -31,7 +31,10 @@ type MatterRow = {
   assigned_advocate_id: string | null;
 };
 
-type MatterProposalRow = { id:string; advocate_id:string; client_name:string; client_email:string; client_phone:string; title:string; description:string; forum:string; proposed_reference:string; status:string; admin_note:string; created_at:string; };\ntype CertificateRow = { id:string; advocate_id:string; certificate_number:string; certificate_year:number; expiry_date:string; storage_path:string; file_name:string; status:string; admin_note:string; created_at:string; };\n\ntype UpdateRow = {
+type MatterProposalRow = { id:string; advocate_id:string; client_name:string; client_email:string; client_phone:string; title:string; description:string; forum:string; proposed_reference:string; status:string; admin_note:string; created_at:string; };
+type CertificateRow = { id:string; advocate_id:string; certificate_number:string; certificate_year:number; expiry_date:string; storage_path:string; file_name:string; status:string; admin_note:string; created_at:string; };
+
+type UpdateRow = {
   id: string;
   title: string;
   body: string;
@@ -54,7 +57,10 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
   const [profiles, setProfiles] = useState<ProfileRow[]>([]);
   const [matters, setMatters] = useState<MatterRow[]>([]);
   const [selectedMatterId, setSelectedMatterId] = useState('');
-  const [updates, setUpdates] = useState<UpdateRow[]>([]);\n  const [matterProposals, setMatterProposals] = useState<MatterProposalRow[]>([]);\n  const [certificates, setCertificates] = useState<CertificateRow[]>([]);\n  const [managementTab, setManagementTab] = useState<'clients' | 'advocates'>('clients');
+  const [updates, setUpdates] = useState<UpdateRow[]>([]);
+  const [matterProposals, setMatterProposals] = useState<MatterProposalRow[]>([]);
+  const [certificates, setCertificates] = useState<CertificateRow[]>([]);
+  const [managementTab, setManagementTab] = useState<'clients' | 'advocates'>('clients');
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -124,12 +130,18 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
       setProfile(account as ProfileRow);
       const [profileResult, matterResult, proposalResult, certificateResult] = await Promise.all([
         client.from('profiles').select('id,email,full_name,role,account_status,requested_role,phone,professional_registration_number,email_verified').order('full_name'),
-        client.from('matters').select('id,reference,title,description,status,forum,cts_number,next_hearing_at,opened_at,client_id,assigned_advocate_id').order('updated_at', { ascending: false }),\n        client.from('advocate_matter_proposals').select('id,advocate_id,client_name,client_email,client_phone,title,description,forum,proposed_reference,status,admin_note,created_at').order('created_at',{ascending:false}),\n        client.from('advocate_practising_certificates').select('id,advocate_id,certificate_number,certificate_year,expiry_date,storage_path,file_name,status,admin_note,created_at').order('expiry_date',{ascending:false}),
+        client.from('matters').select('id,reference,title,description,status,forum,cts_number,next_hearing_at,opened_at,client_id,assigned_advocate_id').order('updated_at', { ascending: false }),
+        client.from('advocate_matter_proposals').select('id,advocate_id,client_name,client_email,client_phone,title,description,forum,proposed_reference,status,admin_note,created_at').order('created_at',{ascending:false}),
+        client.from('advocate_practising_certificates').select('id,advocate_id,certificate_number,certificate_year,expiry_date,storage_path,file_name,status,admin_note,created_at').order('expiry_date',{ascending:false}),
       ]);
       if (profileResult.error) throw profileResult.error;
-      if (matterResult.error) throw matterResult.error;\n      if (proposalResult.error) throw proposalResult.error;\n      if (certificateResult.error) throw certificateResult.error;
+      if (matterResult.error) throw matterResult.error;
+      if (proposalResult.error) throw proposalResult.error;
+      if (certificateResult.error) throw certificateResult.error;
       setProfiles((profileResult.data || []) as ProfileRow[]);
-      setMatters((matterResult.data || []) as MatterRow[]);\n      setMatterProposals((proposalResult.data || []) as MatterProposalRow[]);\n      setCertificates((certificateResult.data || []) as CertificateRow[]);
+      setMatters((matterResult.data || []) as MatterRow[]);
+      setMatterProposals((proposalResult.data || []) as MatterProposalRow[]);
+      setCertificates((certificateResult.data || []) as CertificateRow[]);
       if (matterResult.data?.length && !matterResult.data.some((row: MatterRow) => row.id === selectedMatterId)) {
         setSelectedMatterId(matterResult.data[0].id);
       }
