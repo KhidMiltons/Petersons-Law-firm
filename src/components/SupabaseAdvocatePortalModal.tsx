@@ -62,11 +62,18 @@ export const SupabaseAdvocatePortalModal: React.FC<SupabaseAdvocatePortalModalPr
 
       const { data: account, error: profileError } = await client
         .from('profiles')
-        .select('id,email,full_name,role,account_status')
+        .select('id,email,full_name,role,account_status,requested_role')
         .eq('id', user.id)
         .maybeSingle();
       if (profileError) throw profileError;
 
+      if (account?.account_status === 'pending') {
+        await client.auth.signOut();
+        setProfile(null);
+        setMatters([]);
+        setError('Your advocate application is awaiting administrator approval. Please verify your email and wait for the firm to approve your application.');
+        return;
+      }
       if (!account || account.role !== 'advocate' || account.account_status !== 'active') {
         setProfile(null);
         setMatters([]);
