@@ -213,7 +213,7 @@ export const Footer: React.FC<FooterProps> = ({
               <li>
                 <button onClick={onOpenVault} className="text-[#8C6D3B] dark:text-[#C5A880] hover:text-[#121A28] dark:hover:text-[#DFBE82] transition-colors flex items-center gap-1.5 cursor-pointer">
                   <ShieldCheck className="w-3.5 h-3.5" />
-                  <span>{t('nav.secureFiles')}</span>
+                  <span>{t('nav.clientPortal')}</span>
                 </button>
               </li>
               {onOpenMemoDraft && (
