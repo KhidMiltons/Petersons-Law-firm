@@ -36,10 +36,33 @@ export async function registerClient(input: {
     password: input.password,
     options: {
       data: {
+        requested_role: 'client',
         full_name: input.fullName.trim(),
         phone: input.phone?.trim() ?? '',
         organization_name: input.organizationName?.trim() ?? '',
         contact_role: input.contactRole?.trim() ?? '',
+      },
+    },
+  });
+}
+
+
+export async function registerAdvocate(input: {
+  email: string;
+  password: string;
+  fullName: string;
+  phone: string;
+  professionalRegistrationNumber: string;
+}) {
+  return requireSupabase().auth.signUp({
+    email: input.email.trim().toLowerCase(),
+    password: input.password,
+    options: {
+      data: {
+        requested_role: 'advocate',
+        full_name: input.fullName.trim(),
+        phone: input.phone.trim(),
+        professional_registration_number: input.professionalRegistrationNumber.trim(),
       },
     },
   });
