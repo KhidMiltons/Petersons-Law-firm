@@ -462,9 +462,9 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
       <section className="relative flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0b111c] text-white shadow-2xl">
         <header className="flex items-center justify-between border-b border-white/10 bg-[#101827] px-5 py-4 sm:px-7">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#c5a880]/10 text-[#c5a880]"><ShieldCheck size={21} /></div>
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#c5a880]/10 text-[#c5a880]"><span className="text-xl" aria-hidden="true">🛡️</span></div>
             <div className="min-w-0">
-              <h2 className="truncate font-serif text-lg font-semibold tracking-wide">Petersons Advocates · Admin Console</h2>
+              <h2 className="truncate font-serif text-lg font-semibold tracking-wide">🛡️ Petersons Advocates · Admin Console</h2>
               <p className="text-xs text-slate-400">{profile ? `Signed in as ${profile.email || email}` : 'Authorised firm administration'}</p>
             </div>
           </div>
@@ -480,8 +480,16 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
           {loading ? (
             <div className="flex min-h-48 items-center justify-center gap-3 text-sm text-slate-400"><RefreshCw size={18} className="animate-spin" /> Verifying administrator access…</div>
           ) : profile ? (
+            <div className="flex flex-col gap-5 lg:flex-row">
+              <aside className="h-fit rounded-2xl border border-[#c5a880]/20 bg-[#101827] p-3 lg:sticky lg:top-2 lg:w-56 lg:shrink-0">
+                <div className="mb-3 px-3 py-2"><p className="text-sm font-semibold text-white">🛡️ Admin dashboard</p><p className="mt-1 text-[11px] text-slate-500">Firm control centre</p></div>
+                <nav aria-label="Admin dashboard sections" className="flex gap-2 overflow-x-auto lg:flex-col">
+                  {[['#admin-overview','📊 Overview'],['#admin-applications','📝 Applications'],['#admin-people','👥 Clients & advocates'],['#admin-matters','⚖️ Matters'],['#admin-services','💼 Legal services'],['#admin-activity','🔔 Activity']].map(([href,label])=><a key={href} href={href} className="whitespace-nowrap rounded-lg px-3 py-2.5 text-xs text-slate-300 transition hover:bg-[#c5a880]/10 hover:text-[#e4c999]">{label}</a>)}
+                </nav>
+              </aside>
+              <div className="min-w-0 flex-1">
             <div className="space-y-6">
-              <section className="rounded-xl border border-[#c5a880]/25 bg-white/[0.035] p-4 sm:p-5">
+              <section id="admin-applications" className="scroll-mt-4 rounded-xl border border-[#c5a880]/25 bg-white/[0.035] p-4 sm:p-5">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <h3 className="font-medium">Account applications</h3>
@@ -510,7 +518,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
                 ) : <p className="rounded-lg bg-black/10 px-4 py-5 text-sm text-slate-400">There are no pending account applications.</p>}
               </section>
 
-              <section className="rounded-xl border border-white/10 bg-[#0E1624] p-4 sm:p-5">
+              <section id="admin-people" className="scroll-mt-4 rounded-xl border border-white/10 bg-[#0E1624] p-4 sm:p-5">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                   <div><h3 className="font-semibold text-white">People and professional records</h3><p className="mt-1 text-xs text-slate-500">Client accounts and advocate records are managed separately.</p></div>
                   <div className="flex gap-2">
@@ -548,13 +556,13 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
                 )}
               </section>
 
-              <div className="grid gap-4 sm:grid-cols-3">
+              <div id="admin-overview" className="scroll-mt-4 grid gap-4 sm:grid-cols-3">
                 <div className="rounded-xl bg-white/[0.04] p-5"><p className="text-xs uppercase tracking-widest text-slate-400">Total matters</p><p className="mt-2 text-3xl font-semibold text-[#d6bd98]">{matters.length}</p></div>
                 <div className="rounded-xl bg-white/[0.04] p-5"><p className="text-xs uppercase tracking-widest text-slate-400">Open matters</p><p className="mt-2 text-3xl font-semibold text-[#d6bd98]">{matters.filter((matter) => !['closed', 'archived'].includes(matter.status)).length}</p></div>
                 <div className="rounded-xl bg-white/[0.04] p-5"><p className="text-xs uppercase tracking-widest text-slate-400">Active clients</p><p className="mt-2 text-3xl font-semibold text-[#d6bd98]">{clients.length}</p><p className="mt-1 text-xs text-slate-500">Existing active client accounts</p></div>
               </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div id="admin-matters" className="scroll-mt-4 flex flex-wrap items-center justify-between gap-3">
                 <h3 className="flex items-center gap-2 font-medium"><BriefcaseBusiness size={17} className="text-[#c5a880]" /> Matter management</h3>
                 <div className="flex flex-wrap gap-2">
                   <button type="button" onClick={() => void loadAdminWorkspace()} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300 hover:bg-white/5"><RefreshCw size={14} /> Refresh</button>
@@ -579,7 +587,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
                 </form>
               )}
 
-              <AdminServicesWorkspace adminId={profile.id}/>
+              <div id="admin-services" className="scroll-mt-4"><AdminServicesWorkspace adminId={profile.id}/></div>
 
               <div className="grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
                 <div className="space-y-4">
@@ -621,6 +629,8 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
                 </div>
               </div>
 
+            </div>
+              </div>
             </div>
           ) : (
             <div className="mx-auto max-w-md py-8">
