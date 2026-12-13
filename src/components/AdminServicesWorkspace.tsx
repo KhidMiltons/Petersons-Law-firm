@@ -4,17 +4,17 @@ import {requireSupabase} from '../lib/supabase';
 type Service={id:string;name:string;description:string;pricing_type:'fixed'|'starting_at'|'custom';price_kes:number|null;is_active:boolean;price_verified:boolean};
 type Request={id:string;client_id:string;assigned_advocate_id:string|null;client_instructions:string;status:string;quoted_price_kes:number|null;quote_note:string;created_at:string;service_catalog:{name:string}|null};
 type Notice={id:string;title:string;body:string;event_type:string;created_at:string;read_at:string|null};
-type Person={id:string;full_name:string;email:string|null};
+type Person={id:string;full_name:string;email:string|null};\ntype Audit={id:string;actor_id:string|null;event_type:string;entity_table:string;entity_id:string|null;summary:string;created_at:string};
 export const AdminServicesWorkspace:React.FC<{adminId:string}> = ({adminId})=>{
- const [services,setServices]=useState<Service[]>([]);const [requests,setRequests]=useState<Request[]>([]);const [notices,setNotices]=useState<Notice[]>([]);const [advocates,setAdvocates]=useState<Person[]>([]);
+ const [services,setServices]=useState<Service[]>([]);const [requests,setRequests]=useState<Request[]>([]);const [notices,setNotices]=useState<Notice[]>([]);const [audit,setAudit]=useState<Audit[]>([]);const [advocates,setAdvocates]=useState<Person[]>([]);
  const [form,setForm]=useState({name:'',description:'',pricing_type:'fixed' as Service['pricing_type'],price_kes:''});const [quotes,setQuotes]=useState<Record<string,{price:string;note:string;advocate:string}>>({});
  const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [message,setMessage]=useState('');
- const load=useCallback(async()=>{setError('');try{const c=requireSupabase();const [a,b,n,p]=await Promise.all([
+ const load=useCallback(async()=>{setError('');try{const c=requireSupabase();const [a,b,n,p,t]=await Promise.all([
  c.from('service_catalog').select('id,name,description,pricing_type,price_kes,is_active,price_verified').order('name'),
  c.from('service_requests').select('id,client_id,assigned_advocate_id,client_instructions,status,quoted_price_kes,quote_note,created_at,service_catalog(name)').order('created_at',{ascending:false}),
  c.from('firm_notifications').select('id,title,body,event_type,created_at,read_at').order('created_at',{ascending:false}).limit(30),
  c.from('profiles').select('id,full_name,email').eq('role','advocate').eq('account_status','active').order('full_name')
- ]);for(const x of [a,b,n,p])if(x.error)throw x.error;setServices((a.data||[]) as Service[]);setRequests((b.data||[]) as Request[]);setNotices((n.data||[]) as Notice[]);setAdvocates((p.data||[]) as Person[]);}catch(e){setError(e instanceof Error?e.message:'Unable to load services and notifications.');}},[]);
+ ]);for(const x of [a,b,n,p])if(x.error)throw x.error;setServices((a.data||[]) as Service[]);setRequests((b.data||[]) as Request[]);setNotices((n.data||[]) as Notice[]);setAdvocates((p.data||[]) as Person[]);setAudit((t.data||[]) as Audit[]);}catch(e){setError(e instanceof Error?e.message:'Unable to load services and notifications.');}},[]);
  useEffect(()=>{void load();},[load]);
  const addService=async(e:React.FormEvent)=>{e.preventDefault();setBusy(true);setError('');setMessage('');try{const price=form.price_kes===''?null:Number(form.price_kes);if(price!==null&&(!Number.isFinite(price)||price<0))throw new Error('Enter a valid non-negative price.');const {error}=await requireSupabase().from('service_catalog').insert({name:form.name.trim(),description:form.description.trim(),pricing_type:form.pricing_type,price_kes:price,is_active:false,price_verified:false,created_by:adminId,updated_by:adminId});if(error)throw error;setForm({name:'',description:'',pricing_type:'fixed',price_kes:''});setMessage('Service saved as a draft. Verify its price before publishing.');await load();}catch(e){setError(e instanceof Error?e.message:'Unable to add service.');}finally{setBusy(false);}};
  const verifyService=async(s:Service)=>{setBusy(true);setError('');try{const {error}=await requireSupabase().from('service_catalog').update({price_verified:!s.price_verified,is_active:!s.price_verified,updated_by:adminId,updated_at:new Date().toISOString()}).eq('id',s.id);if(error)throw error;setMessage(!s.price_verified?'Price verified and service published.':'Service unpublished pending price verification.');await load();}catch(e){setError(e instanceof Error?e.message:'Unable to update service.');}finally{setBusy(false);}};
@@ -38,6 +38,9 @@ export const AdminServicesWorkspace:React.FC<{adminId:string}> = ({adminId})=>{
   </section>
   <section className="rounded-2xl border border-white/10 bg-[#0E1624] p-5"><h3 className="mb-4 flex items-center gap-2 font-semibold text-white"><Bell size={17} className="text-[#C5A880]"/>Firm notifications <span className="rounded-full bg-[#C5A880]/15 px-2 py-0.5 text-xs text-[#E4C999]">{notices.filter(n=>!n.read_at).length} unread</span></h3>
    {notices.length?notices.map(n=><div key={n.id} className="flex items-start justify-between gap-3 border-t border-white/10 py-3 first:border-0"><div><p className="text-sm font-medium text-white">{n.title}</p><p className="mt-1 text-xs text-slate-400">{n.body}</p><p className="mt-1 text-[10px] text-slate-500">{new Date(n.created_at).toLocaleString('en-KE')}</p></div>{!n.read_at&&<button type="button" onClick={()=>void markRead(n)} className="shrink-0 text-xs text-[#E4C999]"><CheckCircle2 size={15}/> Read</button>}</div>):<p className="text-sm text-slate-400">No notifications yet.</p>}
+  </section>
+  <section className="rounded-2xl border border-white/10 bg-[#0E1624] p-5"><h3 className="mb-4 font-semibold text-white">Activity audit trail</h3>
+   {audit.length?audit.map(item=><div key={item.id} className="border-t border-white/10 py-3 first:border-0"><p className="text-sm text-white">{item.summary}</p><p className="mt-1 text-[10px] text-slate-500">{item.event_type.replaceAll('_',' ')} · {new Date(item.created_at).toLocaleString('en-KE')} · {item.entity_table}</p></div>):<p className="text-sm text-slate-400">No recorded service activity yet.</p>}
   </section>
  </div>;
 };
