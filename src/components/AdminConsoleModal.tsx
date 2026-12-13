@@ -245,6 +245,56 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
     }
   };
 
+  const handleReviewCertificate = async (certificate: CertificateRow, approve: boolean) => {
+    if (!profile || !['pending','rejected'].includes(certificate.status)) return;
+    setSubmitting(true); setError(''); setNotice('');
+    try {
+      const { error: reviewError } = await requireSupabase().from('advocate_practising_certificates').update({
+        status: approve ? 'approved' : 'rejected',
+        admin_note: approve ? 'Verified and approved by firm administrator.' : 'Please upload a corrected practising certificate.',
+        reviewed_by: profile.id, reviewed_at: new Date().toISOString(),
+      }).eq('id', certificate.id);
+      if (reviewError) throw reviewError;
+      setNotice(approve ? 'Practising certificate approved.' : 'Practising certificate returned for correction.');
+      await loadAdminWorkspace();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to review certificate.'); }
+    finally { setSubmitting(false); }
+  };
+
+  const handleReviewMatterProposal = async (proposal: MatterProposalRow, approve: boolean) => {
+    if (!profile || proposal.status !== 'pending') return;
+    setSubmitting(true); setError(''); setNotice('');
+    try {
+      const clientAccount = clients.find((item) => (item.email || '').toLowerCase() === proposal.client_email.toLowerCase());
+      if (approve && !clientAccount) throw new Error('No active client account matches this proposed client email. Ask the advocate to use an existing registered client email or register the client first.');
+      if (approve && clientAccount) {
+        const reference = proposal.proposed_reference.trim() || 'PA/' + new Date().getFullYear() + '/' + Date.now().toString().slice(-6);
+        const { error: createError } = await requireSupabase().from('matters').insert({
+          reference, title: proposal.title, description: proposal.description, forum: proposal.forum,
+          client_id: clientAccount.id, assigned_advocate_id: proposal.advocate_id, status: 'open', created_by: profile.id,
+        });
+        if (createError) throw createError;
+      }
+      const { error: reviewError } = await requireSupabase().from('advocate_matter_proposals').update({
+        status: approve ? 'approved' : 'rejected',
+        admin_note: approve ? 'Approved and added to the firm matter register.' : 'Proposal declined by firm administrator.',
+        reviewed_by: profile.id, reviewed_at: new Date().toISOString(),
+      }).eq('id', proposal.id).eq('status','pending');
+      if (reviewError) throw reviewError;
+      setNotice(approve ? 'Matter proposal approved and added to the register.' : 'Matter proposal declined.');
+      await loadAdminWorkspace();
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to review matter proposal.'); }
+    finally { setSubmitting(false); }
+  };
+
+  const handleOpenCertificate = async (certificate: CertificateRow) => {
+    try {
+      const { data, error: signedError } = await requireSupabase().storage.from('advocate-certificates').createSignedUrl(certificate.storage_path, 60);
+      if (signedError) throw signedError;
+      window.open(data.signedUrl, '_blank', 'noopener,noreferrer');
+    } catch (err) { setError(err instanceof Error ? err.message : 'Unable to open certificate.'); }
+  };
+
   const handleCreateMatter = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!matterForm.client_id) {
@@ -445,6 +495,44 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
                     ))}
                   </div>
                 ) : <p className="rounded-lg bg-black/10 px-4 py-5 text-sm text-slate-400">There are no pending account applications.</p>}
+              </section>
+
+              <section className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                  <div><h3 className="font-semibold text-slate-900">People and professional records</h3><p className="mt-1 text-xs text-slate-500">Client accounts and advocate records are managed separately.</p></div>
+                  <div className="flex gap-2">
+                    <button type="button" onClick={() => setManagementTab('clients')} className={'rounded-lg px-3 py-2 text-xs font-semibold ' + (managementTab === 'clients' ? 'bg-[#c5a880] text-[#111827]' : 'border border-slate-200 text-slate-600')}>Clients ({clients.length})</button>
+                    <button type="button" onClick={() => setManagementTab('advocates')} className={'rounded-lg px-3 py-2 text-xs font-semibold ' + (managementTab === 'advocates' ? 'bg-[#c5a880] text-[#111827]' : 'border border-slate-200 text-slate-600')}>Advocates ({advocates.length})</button>
+                  </div>
+                </div>
+                {managementTab === 'clients' ? (
+                  <div className="space-y-2">
+                    {clients.length ? clients.map((person) => <div key={person.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-4 py-3"><div><p className="text-sm font-medium text-slate-800">{person.full_name || 'Client'}</p><p className="text-xs text-slate-500">{person.email || 'No email'}{person.phone ? ' · ' + person.phone : ''}</p></div><span className="text-xs text-emerald-700">Active client</span></div>) : <p className="py-5 text-sm text-slate-500">No active client accounts yet.</p>}
+                  </div>
+                ) : (
+                  <div className="space-y-5">
+                    <div className="space-y-2">
+                      {advocates.length ? advocates.map((person) => {
+                        const cert = certificates.find((item) => item.advocate_id === person.id && item.status === 'approved');
+                        const days = cert ? Math.ceil((new Date(cert.expiry_date + 'T23:59:59').getTime() - Date.now()) / 86400000) : null;
+                        return <div key={person.id} className="rounded-lg bg-slate-50 px-4 py-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-medium text-slate-800">{person.full_name || 'Advocate'}</p><p className="text-xs text-slate-500">{person.email || 'No email'}{person.phone ? ' · ' + person.phone : ''}</p><p className="mt-1 text-xs text-slate-500">LSK / registration: {person.professional_registration_number || 'Not recorded'}</p></div><span className={'text-xs ' + (!cert ? 'text-amber-700' : days !== null && days <= 60 ? 'text-amber-700' : 'text-emerald-700')}>{!cert ? 'Certificate not approved' : days !== null && days <= 60 ? 'Renewal due' : 'Certificate approved'}</span></div>{cert && <p className="mt-2 text-xs text-slate-500">Certificate {cert.certificate_year} · expires {new Date(cert.expiry_date + 'T00:00:00').toLocaleDateString('en-KE')}</p>}</div>;
+                      }) : <p className="py-5 text-sm text-slate-500">No active advocate accounts yet.</p>}
+                    </div>
+                    <div className="border-t border-slate-200 pt-4"><h4 className="mb-3 font-medium text-slate-900">Practising certificate approvals</h4>
+                      {certificates.filter((item) => item.status === 'pending' || item.status === 'rejected').length ? certificates.filter((item) => item.status === 'pending' || item.status === 'rejected').map((certificate) => {
+                        const advocate = profiles.find((item) => item.id === certificate.advocate_id);
+                        return <div key={certificate.id} className="mb-2 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-200 p-3"><div><p className="text-sm font-medium text-slate-800">{advocate?.full_name || 'Advocate'} · {certificate.file_name}</p><p className="text-xs text-slate-500">Certificate {certificate.certificate_number} · Year {certificate.certificate_year} · Expires {new Date(certificate.expiry_date + 'T00:00:00').toLocaleDateString('en-KE')}</p><p className="mt-1 text-xs capitalize text-amber-700">{certificate.status}</p></div><div className="flex gap-2"><button type="button" onClick={() => void handleOpenCertificate(certificate)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs text-slate-700">View</button><button type="button" disabled={submitting} onClick={() => void handleReviewCertificate(certificate,true)} className="rounded-lg bg-[#c5a880] px-3 py-2 text-xs font-semibold text-[#111827] disabled:opacity-50">Approve</button><button type="button" disabled={submitting} onClick={() => void handleReviewCertificate(certificate,false)} className="rounded-lg border border-rose-200 px-3 py-2 text-xs text-rose-700 disabled:opacity-50">Return</button></div></div>;
+                      }) : <p className="text-sm text-slate-500">No practising certificates are awaiting review.</p>}
+                    </div>
+                    <div className="border-t border-slate-200 pt-4"><h4 className="mb-3 font-medium text-slate-900">Proposed matters awaiting approval</h4>
+                      {matterProposals.filter((item) => item.status === 'pending').length ? matterProposals.filter((item) => item.status === 'pending').map((proposal) => {
+                        const advocate = profiles.find((item) => item.id === proposal.advocate_id);
+                        const matchedClient = clients.find((item) => (item.email || '').toLowerCase() === proposal.client_email.toLowerCase());
+                        return <div key={proposal.id} className="mb-3 rounded-lg border border-slate-200 p-3"><div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-sm font-semibold text-slate-800">{proposal.title}</p><p className="text-xs text-slate-500">Submitted by {advocate?.full_name || 'Advocate'} · {new Date(proposal.created_at).toLocaleDateString('en-KE')}</p><p className="mt-2 text-xs text-slate-600">Client: {proposal.client_name} · {proposal.client_email}</p><p className={'mt-1 text-xs ' + (matchedClient ? 'text-emerald-700' : 'text-amber-700')}>{matchedClient ? 'Matching active client account found' : 'No matching active client account — approval unavailable'}</p>{proposal.description && <p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-slate-500">{proposal.description}</p>}</div><div className="flex gap-2"><button type="button" disabled={submitting || !matchedClient} onClick={() => void handleReviewMatterProposal(proposal,true)} className="rounded-lg bg-[#c5a880] px-3 py-2 text-xs font-semibold text-[#111827] disabled:opacity-50">Approve &amp; add</button><button type="button" disabled={submitting} onClick={() => void handleReviewMatterProposal(proposal,false)} className="rounded-lg border border-rose-200 px-3 py-2 text-xs text-rose-700 disabled:opacity-50">Decline</button></div></div></div>;
+                      }) : <p className="text-sm text-slate-500">No proposed matters are awaiting approval.</p>}
+                    </div>
+                  </div>
+                )}
               </section>
 
               <div className="grid gap-4 sm:grid-cols-3">
