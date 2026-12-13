@@ -16,6 +16,7 @@ type ProfileRow = {
   email_verified: boolean;
   phone?: string | null;
   professional_registration_number?: string;
+  avatar_path?: string | null;
 };
 
 type MatterRow = {
@@ -63,6 +64,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
   const [certificates, setCertificates] = useState<CertificateRow[]>([]);
   const [managementTab, setManagementTab] = useState<'clients' | 'advocates' | 'admins'>('clients');
   const [selectedClientId, setSelectedClientId] = useState('');
+  const [selectedClientPhotoUrl, setSelectedClientPhotoUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -135,7 +137,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
 
       setProfile(account as ProfileRow);
       const [profileResult, matterResult, proposalResult, certificateResult] = await Promise.all([
-        client.from('profiles').select('id,email,full_name,role,account_status,requested_role,phone,professional_registration_number,email_verified').order('full_name'),
+        client.from('profiles').select('id,email,full_name,role,account_status,requested_role,phone,professional_registration_number,email_verified,avatar_path').order('full_name'),
         client.from('matters').select('id,reference,title,description,status,forum,cts_number,next_hearing_at,opened_at,client_id,assigned_advocate_id').order('updated_at', { ascending: false }),
         client.from('advocate_matter_proposals').select('id,advocate_id,client_name,client_email,client_phone,title,description,forum,proposed_reference,status,admin_note,created_at').order('created_at',{ascending:false}),
         client.from('advocate_practising_certificates').select('id,advocate_id,certificate_number,certificate_year,expiry_date,storage_path,file_name,status,admin_note,created_at').order('expiry_date',{ascending:false}),
@@ -179,6 +181,18 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
   useEffect(() => {
     if (isOpen) void loadAdminWorkspace();
   }, [isOpen, loadAdminWorkspace]);
+
+  useEffect(() => {
+    let active = true;
+    const loadClientPhoto = async () => {
+      if (!selectedClient?.avatar_path) { setSelectedClientPhotoUrl(''); return; }
+      const { data, error: photoError } = await requireSupabase().storage
+        .from('client-profile-photos').createSignedUrl(selectedClient.avatar_path, 3600);
+      if (active) setSelectedClientPhotoUrl(photoError ? '' : data.signedUrl);
+    };
+    void loadClientPhoto();
+    return () => { active = false; };
+  }, [selectedClient?.avatar_path]);
 
   useEffect(() => {
     if (isOpen && selectedMatterId && profile) {
@@ -568,7 +582,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
                   <div className="space-y-2">
                     {clients.length ? clients.map((person) => <div key={person.id} className={'flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3 '+(selectedClientId===person.id?'bg-[#1b2a3d] ring-1 ring-[#c5a880]/50':'bg-[#111B2A]')}><div className="min-w-0"><button type="button" onClick={()=>{setSelectedClientId(person.id);setSelectedMatterId(matters.find(item=>item.client_id===person.id)?.id||'');}} className="text-left text-sm font-medium text-[#E8EDF5] hover:text-[#e4c999]">{person.full_name || 'Client'} <span className="ml-1 text-[10px] text-[#c5a880]">View profile ↗</span></button><p className="text-xs text-slate-500">{person.email || 'No email'}{person.phone ? ' · ' + person.phone : ''}</p><p className={'mt-1 text-xs '+(person.account_status==='active'?'text-emerald-300':person.account_status==='suspended'?'text-rose-300':'text-amber-200')}>{person.account_status==='active'?'Active client':person.account_status==='suspended'?'Deactivated':'Pending approval'}</p></div><div className="flex items-center gap-2">{person.account_status==='active'||person.account_status==='suspended'?<button type="button" disabled={submitting} onClick={()=>void handleAccountStatusChange(person)} className={'rounded-lg border px-3 py-2 text-xs disabled:opacity-50 '+(person.account_status==='active'?'border-rose-400/30 text-rose-200':'border-emerald-400/30 text-emerald-200')}>{person.account_status==='active'?'Deactivate':'Reactivate'}</button>:null}</div></div>) : <p className="py-5 text-sm text-slate-500">No client accounts found.</p>}
                     {selectedClient && <div className="mt-4 rounded-xl border border-[#c5a880]/30 bg-[#0c1421] p-4 sm:p-5">
-                      <div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-[10px] uppercase tracking-[0.18em] text-[#c5a880]">Client profile</p><h4 className="mt-1 font-serif text-xl text-white">{selectedClient.full_name || 'Client'}</h4><p className="mt-1 text-xs text-slate-400">{selectedClient.email || 'No email on record'}</p><p className="mt-1 text-xs text-slate-400">{selectedClient.phone || 'No phone number on record'}</p><p className="mt-2 text-xs capitalize text-slate-300">Account: {selectedClient.account_status.replaceAll('_',' ')}</p></div><button type="button" onClick={()=>setSelectedClientId('')} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300">Close profile</button></div>
+                      <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3">{selectedClientPhotoUrl?<img src={selectedClientPhotoUrl} alt="Client profile" className="h-16 w-16 rounded-full border border-[#c5a880]/50 object-cover"/>:<div className="flex h-16 w-16 items-center justify-center rounded-full border border-[#c5a880]/40 bg-[#111B2A] text-lg font-semibold text-[#c5a880]">{(selectedClient.full_name||'C').split(/\s+/).slice(0,2).map(part=>part[0]).join('').toUpperCase()}</div>}<div><p className="text-[10px] uppercase tracking-[0.18em] text-[#c5a880]">Client profile</p><h4 className="mt-1 font-serif text-xl text-white">{selectedClient.full_name || 'Client'}</h4><p className="mt-1 text-xs text-slate-400">{selectedClient.email || 'No email on record'}</p><p className="mt-1 text-xs text-slate-400">{selectedClient.phone || 'No phone number on record'}</p><p className="mt-2 text-xs capitalize text-slate-300">Account: {selectedClient.account_status.replaceAll('_',' ')}</p></div></div><button type="button" onClick={()=>setSelectedClientId('')} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300">Close profile</button></div>
                       <div className="mt-4 flex flex-wrap items-center justify-between gap-2"><div><h5 className="text-sm font-semibold text-white">Client matters and work</h5><p className="mt-1 text-xs text-slate-500">{selectedClientMatters.length} matter(s) linked to this client account.</p></div><button type="button" disabled={selectedClient.account_status!=='active'} onClick={()=>{setMatterForm(current=>({...current,client_id:selectedClient.id}));setShowMatterForm(true);document.getElementById('admin-matters')?.scrollIntoView({behavior:'smooth',block:'start'});}} className="rounded-lg bg-[#c5a880] px-3 py-2 text-xs font-semibold text-[#111827] disabled:opacity-50">＋ Create matter for client</button></div>
                       {selectedClientMatters.length ? <div className="mt-3 space-y-2">{selectedClientMatters.map(matter=><button key={matter.id} type="button" onClick={()=>{setSelectedMatterId(matter.id);document.getElementById('admin-matters')?.scrollIntoView({behavior:'smooth',block:'start'});}} className="flex w-full flex-wrap items-center justify-between gap-2 rounded-lg border border-white/10 bg-[#111B2A] p-3 text-left hover:border-[#c5a880]/50"><span><span className="block text-xs font-semibold text-[#d6bd98]">{matter.reference}</span><span className="mt-1 block text-sm text-white">{matter.title}</span></span><span className="text-xs capitalize text-slate-400">{matter.status.replaceAll('_',' ')} · Manage ↗</span></button>)}</div> : <p className="mt-3 rounded-lg border border-dashed border-white/15 p-4 text-xs text-slate-400">No matters are linked to this client yet. Create a matter above to begin managing their legal work.</p>}
                     </div>}
