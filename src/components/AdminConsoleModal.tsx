@@ -535,7 +535,13 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
               <aside className="h-fit rounded-2xl border border-[#c5a880]/20 bg-[#101827] p-3 lg:sticky lg:top-2 lg:w-56 lg:shrink-0">
                 <div className="mb-3 px-3 py-2"><p className="text-sm font-semibold text-white">🛡️ Admin dashboard</p><p className="mt-1 text-[11px] text-slate-500">Firm control centre</p></div>
                 <nav aria-label="Admin dashboard sections" className="flex gap-2 overflow-x-auto lg:flex-col">
-                  {[['#admin-overview','📊 Overview'],['#admin-applications','📝 Applications'],['#admin-people','👥 Clients & advocates'],['#admin-matters','⚖️ Matters'],['#admin-services','💼 Legal services'],['#admin-activity','🔔 Activity']].map(([href,label])=><a key={href} href={href} className="whitespace-nowrap rounded-lg px-3 py-2.5 text-xs text-slate-300 transition hover:bg-[#c5a880]/10 hover:text-[#e4c999]">{label}</a>)}
+                  <a href="#admin-overview" className="whitespace-nowrap rounded-lg px-3 py-2.5 text-xs text-slate-300 transition hover:bg-[#c5a880]/10 hover:text-[#e4c999]">📊 Overview</a>
+                  <a href="#admin-applications" className="whitespace-nowrap rounded-lg px-3 py-2.5 text-xs text-slate-300 transition hover:bg-[#c5a880]/10 hover:text-[#e4c999]">📝 Applications</a>
+                  <button type="button" onClick={()=>{setManagementTab('clients');document.getElementById('admin-clients')?.scrollIntoView({behavior:'smooth',block:'start'});}} className={'whitespace-nowrap rounded-lg px-3 py-2.5 text-left text-xs transition '+(managementTab==='clients'?'bg-[#c5a880]/15 text-[#e4c999]':'text-slate-300 hover:bg-[#c5a880]/10 hover:text-[#e4c999]')}>👥 Clients</button>
+                  <button type="button" onClick={()=>{setManagementTab('advocates');document.getElementById('admin-advocates')?.scrollIntoView({behavior:'smooth',block:'start'});}} className={'whitespace-nowrap rounded-lg px-3 py-2.5 text-left text-xs transition '+(managementTab==='advocates'?'bg-[#c5a880]/15 text-[#e4c999]':'text-slate-300 hover:bg-[#c5a880]/10 hover:text-[#e4c999]')}>⚖️ Advocates</button>
+                  <a href="#admin-matters" className="whitespace-nowrap rounded-lg px-3 py-2.5 text-xs text-slate-300 transition hover:bg-[#c5a880]/10 hover:text-[#e4c999]">⚖️ Matters</a>
+                  <a href="#admin-services" className="whitespace-nowrap rounded-lg px-3 py-2.5 text-xs text-slate-300 transition hover:bg-[#c5a880]/10 hover:text-[#e4c999]">💼 Legal services</a>
+                  <a href="#admin-activity" className="whitespace-nowrap rounded-lg px-3 py-2.5 text-xs text-slate-300 transition hover:bg-[#c5a880]/10 hover:text-[#e4c999]">🔔 Activity</a>
                 </nav>
               </aside>
               <div className="min-w-0 flex-1">
@@ -571,7 +577,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
 
               <section id="admin-people" className="scroll-mt-4 rounded-xl border border-white/10 bg-[#0E1624] p-4 sm:p-5">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                  <div><h3 className="font-semibold text-white">People and professional records</h3><p className="mt-1 text-xs text-slate-500">Client, advocate and administrator accounts are displayed in separate sections.</p></div>
+                  <div><h3 className="font-semibold text-white">{managementTab==='clients'?'Client management':managementTab==='advocates'?'Advocate management':'Administrator accounts'}</h3><p className="mt-1 text-xs text-slate-500">Manage each account group independently. Client matters and advocate professional records remain separate.</p></div>
                   <div className="flex gap-2">
                     <button type="button" onClick={() => setManagementTab('clients')} className={'rounded-lg px-3 py-2 text-xs font-semibold ' + (managementTab === 'clients' ? 'bg-[#c5a880] text-[#111827]' : 'border border-white/10 text-slate-300')}>👥 Clients ({clients.length})</button>
                     <button type="button" onClick={() => setManagementTab('advocates')} className={'rounded-lg px-3 py-2 text-xs font-semibold ' + (managementTab === 'advocates' ? 'bg-[#c5a880] text-[#111827]' : 'border border-white/10 text-slate-300')}>⚖️ Advocates ({advocates.length})</button>
@@ -579,7 +585,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
                   </div>
                 </div>
                 {managementTab === 'clients' ? (
-                  <div className="space-y-2">
+                  <div id="admin-clients" className="scroll-mt-4 space-y-2">
                     {clients.length ? clients.map((person) => <div key={person.id} className={'flex flex-wrap items-center justify-between gap-3 rounded-lg px-4 py-3 '+(selectedClientId===person.id?'bg-[#1b2a3d] ring-1 ring-[#c5a880]/50':'bg-[#111B2A]')}><div className="min-w-0"><button type="button" onClick={()=>{setSelectedClientId(person.id);setSelectedMatterId(matters.find(item=>item.client_id===person.id)?.id||'');}} className="text-left text-sm font-medium text-[#E8EDF5] hover:text-[#e4c999]">{person.full_name || 'Client'} <span className="ml-1 text-[10px] text-[#c5a880]">View profile ↗</span></button><p className="text-xs text-slate-500">{person.email || 'No email'}{person.phone ? ' · ' + person.phone : ''}</p><p className={'mt-1 text-xs '+(person.account_status==='active'?'text-emerald-300':person.account_status==='suspended'?'text-rose-300':'text-amber-200')}>{person.account_status==='active'?'Active client':person.account_status==='suspended'?'Deactivated':'Pending approval'}</p></div><div className="flex items-center gap-2">{person.account_status==='active'||person.account_status==='suspended'?<button type="button" disabled={submitting} onClick={()=>void handleAccountStatusChange(person)} className={'rounded-lg border px-3 py-2 text-xs disabled:opacity-50 '+(person.account_status==='active'?'border-rose-400/30 text-rose-200':'border-emerald-400/30 text-emerald-200')}>{person.account_status==='active'?'Deactivate':'Reactivate'}</button>:null}</div></div>) : <p className="py-5 text-sm text-slate-500">No client accounts found.</p>}
                     {selectedClient && <div className="mt-4 rounded-xl border border-[#c5a880]/30 bg-[#0c1421] p-4 sm:p-5">
                       <div className="flex flex-wrap items-start justify-between gap-3"><div className="flex items-center gap-3">{selectedClientPhotoUrl?<img src={selectedClientPhotoUrl} alt="Client profile" className="h-16 w-16 rounded-full border border-[#c5a880]/50 object-cover"/>:<div className="flex h-16 w-16 items-center justify-center rounded-full border border-[#c5a880]/40 bg-[#111B2A] text-lg font-semibold text-[#c5a880]">{(selectedClient.full_name||'C').split(/\s+/).slice(0,2).map(part=>part[0]).join('').toUpperCase()}</div>}<div><p className="text-[10px] uppercase tracking-[0.18em] text-[#c5a880]">Client profile</p><h4 className="mt-1 font-serif text-xl text-white">{selectedClient.full_name || 'Client'}</h4><p className="mt-1 text-xs text-slate-400">{selectedClient.email || 'No email on record'}</p><p className="mt-1 text-xs text-slate-400">{selectedClient.phone || 'No phone number on record'}</p><p className="mt-2 text-xs capitalize text-slate-300">Account: {selectedClient.account_status.replaceAll('_',' ')}</p></div></div><button type="button" onClick={()=>setSelectedClientId('')} className="rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300">Close profile</button></div>
@@ -588,7 +594,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
                     </div>}
                   </div>
                 ) : managementTab === 'advocates' ? (
-                  <div className="space-y-5">
+                  <div id="admin-advocates" className="scroll-mt-4 space-y-5">
                     <div className="space-y-2">
                       {advocates.length ? advocates.map((person) => {
                         const cert = certificates.find((item) => item.advocate_id === person.id && item.status === 'approved');
