@@ -1,12 +1,15 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { AlertCircle, BriefcaseBusiness, LockKeyhole, LogOut, RefreshCw, ShieldCheck, X } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle, BriefcaseBusiness, CalendarClock, FileText, LogOut,
+  Plus, RefreshCw, ShieldCheck, Upload, X
+} from 'lucide-react';
 import { requireSupabase } from '../lib/supabase';
 
-type AdminProfile = {
+type ProfileRow = {
   id: string;
   email: string | null;
   full_name: string;
-  role: string;
+  role: 'client' | 'advocate' | 'admin';
   account_status: string;
 };
 
@@ -14,11 +17,22 @@ type MatterRow = {
   id: string;
   reference: string;
   title: string;
+  description: string;
   status: string;
   forum: string;
   cts_number: string;
   next_hearing_at: string | null;
   opened_at: string;
+  client_id: string;
+  assigned_advocate_id: string | null;
+};
+
+type UpdateRow = {
+  id: string;
+  title: string;
+  body: string;
+  visibility: 'client' | 'firm';
+  created_at: string;
 };
 
 interface AdminConsoleModalProps {
@@ -26,35 +40,64 @@ interface AdminConsoleModalProps {
   onClose: () => void;
 }
 
+const inputClass = 'mt-1 w-full rounded-lg border border-white/10 bg-[#111b2a] px-3 py-2.5 text-sm text-white outline-none focus:border-[#c5a880]/60';
+const labelClass = 'block text-xs text-slate-400';
+
 export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, onClose }) => {
   const [email, setEmail] = useState('servedupon@gmail.com');
   const [password, setPassword] = useState('');
-  const [profile, setProfile] = useState<AdminProfile | null>(null);
+  const [profile, setProfile] = useState<ProfileRow | null>(null);
+  const [profiles, setProfiles] = useState<ProfileRow[]>([]);
   const [matters, setMatters] = useState<MatterRow[]>([]);
+  const [selectedMatterId, setSelectedMatterId] = useState('');
+  const [updates, setUpdates] = useState<UpdateRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [showMatterForm, setShowMatterForm] = useState(false);
+  const [showUpdateForm, setShowUpdateForm] = useState(false);
+  const [showDocumentForm, setShowDocumentForm] = useState(false);
+
+  const [matterForm, setMatterForm] = useState({
+    reference: '', title: '', description: '', forum: '', cts_number: '',
+    client_id: '', assigned_advocate_id: '', opened_at: new Date().toISOString().slice(0, 10),
+    next_hearing_at: '', status: 'open',
+  });
+  const [updateForm, setUpdateForm] = useState({ title: '', body: '', visibility: 'client' as 'client' | 'firm' });
+  const [documentForm, setDocumentForm] = useState({
+    file: null as File | null, category: 'Pleadings', client_visible: false,
+  });
+
+  const selectedMatter = useMemo(
+    () => matters.find((matter) => matter.id === selectedMatterId) || null,
+    [matters, selectedMatterId]
+  );
+  const clients = useMemo(() => profiles.filter((item) => item.role === 'client' && item.account_status === 'active'), [profiles]);
+  const advocates = useMemo(() => profiles.filter((item) => item.role === 'advocate' && item.account_status === 'active'), [profiles]);
 
   const loadAdminWorkspace = useCallback(async () => {
     const client = requireSupabase();
     setLoading(true);
     setError('');
     try {
-      // A signed-out visitor should see the login form without an auth error.
       const { data: { session }, error: sessionError } = await client.auth.getSession();
       if (sessionError) throw sessionError;
       if (!session) {
         setProfile(null);
+        setProfiles([]);
         setMatters([]);
+        setUpdates([]);
         return;
       }
 
-      // Once a session exists, verify the identity with the Auth server.
       const { data: { user }, error: userError } = await client.auth.getUser();
       if (userError) throw userError;
       if (!user) {
         setProfile(null);
+        setProfiles([]);
         setMatters([]);
+        setUpdates([]);
         return;
       }
 
@@ -67,25 +110,48 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
 
       if (!account || account.role !== 'admin' || account.account_status !== 'active') {
         setProfile(null);
+        setProfiles([]);
         setMatters([]);
-        setError('This account is not authorised for the Admin Console. Please sign in with the approved administrator account.');
+        setUpdates([]);
+        setError('This account is not authorised for the Admin Console. Please use the approved administrator account.');
         return;
       }
 
-      setProfile(account as AdminProfile);
-      const { data: rows, error: mattersError } = await client
-        .from('matters')
-        .select('id,reference,title,status,forum,cts_number,next_hearing_at,opened_at')
-        .order('updated_at', { ascending: false });
-      if (mattersError) throw mattersError;
-      setMatters((rows || []) as MatterRow[]);
+      setProfile(account as ProfileRow);
+      const [profileResult, matterResult] = await Promise.all([
+        client.from('profiles').select('id,email,full_name,role,account_status').order('full_name'),
+        client.from('matters').select('id,reference,title,description,status,forum,cts_number,next_hearing_at,opened_at,client_id,assigned_advocate_id').order('updated_at', { ascending: false }),
+      ]);
+      if (profileResult.error) throw profileResult.error;
+      if (matterResult.error) throw matterResult.error;
+      setProfiles((profileResult.data || []) as ProfileRow[]);
+      setMatters((matterResult.data || []) as MatterRow[]);
+      if (matterResult.data?.length && !matterResult.data.some((row: MatterRow) => row.id === selectedMatterId)) {
+        setSelectedMatterId(matterResult.data[0].id);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load the Admin Console.');
       setProfile(null);
+      setProfiles([]);
       setMatters([]);
+      setUpdates([]);
     } finally {
       setLoading(false);
     }
+  }, [selectedMatterId]);
+
+  const loadUpdates = useCallback(async (matterId: string) => {
+    if (!matterId) {
+      setUpdates([]);
+      return;
+    }
+    const { data, error: updateError } = await requireSupabase()
+      .from('matter_updates')
+      .select('id,title,body,visibility,created_at')
+      .eq('matter_id', matterId)
+      .order('created_at', { ascending: false });
+    if (updateError) throw updateError;
+    setUpdates((data || []) as UpdateRow[]);
   }, []);
 
   useEffect(() => {
@@ -93,9 +159,16 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
   }, [isOpen, loadAdminWorkspace]);
 
   useEffect(() => {
+    if (isOpen && selectedMatterId && profile) {
+      void loadUpdates(selectedMatterId).catch((err) => setError(err instanceof Error ? err.message : 'Unable to load matter updates.'));
+    }
+  }, [isOpen, selectedMatterId, profile, loadUpdates]);
+
+  useEffect(() => {
     if (!isOpen) {
       setPassword('');
       setError('');
+      setNotice('');
     }
   }, [isOpen]);
 
@@ -104,10 +177,8 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
     setSubmitting(true);
     setError('');
     try {
-      const client = requireSupabase();
-      const { error: signInError } = await client.auth.signInWithPassword({
-        email: email.trim().toLowerCase(),
-        password,
+      const { error: signInError } = await requireSupabase().auth.signInWithPassword({
+        email: email.trim().toLowerCase(), password,
       });
       if (signInError) throw signInError;
       setPassword('');
@@ -123,14 +194,162 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
     setSubmitting(true);
     setError('');
     try {
-      const client = requireSupabase();
-      const { error: signOutError } = await client.auth.signOut();
+      const { error: signOutError } = await requireSupabase().auth.signOut();
       if (signOutError) throw signOutError;
       setProfile(null);
+      setProfiles([]);
       setMatters([]);
+      setUpdates([]);
       setPassword('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign out.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleCreateMatter = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!matterForm.client_id) {
+      setError('Select an existing client account before creating the matter.');
+      return;
+    }
+    setSubmitting(true);
+    setError('');
+    setNotice('');
+    try {
+      const client = requireSupabase();
+      const { data: { user } } = await client.auth.getUser();
+      if (!user) throw new Error('Your administrator session has expired. Please sign in again.');
+      const payload = {
+        reference: matterForm.reference.trim(),
+        title: matterForm.title.trim(),
+        description: matterForm.description.trim(),
+        forum: matterForm.forum.trim(),
+        cts_number: matterForm.cts_number.trim(),
+        client_id: matterForm.client_id,
+        assigned_advocate_id: matterForm.assigned_advocate_id || null,
+        opened_at: matterForm.opened_at,
+        next_hearing_at: matterForm.next_hearing_at ? new Date(matterForm.next_hearing_at).toISOString() : null,
+        status: matterForm.status,
+        created_by: user.id,
+      };
+      if (!payload.reference || !payload.title) throw new Error('Enter both a matter reference and matter title.');
+      const { data, error: insertError } = await client.from('matters').insert(payload).select('id').single();
+      if (insertError) throw insertError;
+      setMatterForm({
+        reference: '', title: '', description: '', forum: '', cts_number: '',
+        client_id: '', assigned_advocate_id: '', opened_at: new Date().toISOString().slice(0, 10),
+        next_hearing_at: '', status: 'open',
+      });
+      setShowMatterForm(false);
+      setNotice('Matter created successfully.');
+      await loadAdminWorkspace();
+      if (data?.id) setSelectedMatterId(data.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to create matter.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handlePostUpdate = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedMatter || !profile) return;
+    setSubmitting(true);
+    setError('');
+    setNotice('');
+    try {
+      const { error: insertError } = await requireSupabase().from('matter_updates').insert({
+        matter_id: selectedMatter.id,
+        author_id: profile.id,
+        title: updateForm.title.trim(),
+        body: updateForm.body.trim(),
+        visibility: updateForm.visibility,
+      });
+      if (insertError) throw insertError;
+      setUpdateForm({ title: '', body: '', visibility: 'client' });
+      setShowUpdateForm(false);
+      setNotice(updateForm.visibility === 'client'
+        ? 'Update published to the matter timeline and client portal.'
+        : 'Internal firm note saved. It is not visible to the client.');
+      await loadUpdates(selectedMatter.id);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to publish the matter update.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleMatterChange = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedMatter) return;
+    setSubmitting(true);
+    setError('');
+    setNotice('');
+    try {
+      const { error: updateError } = await requireSupabase().from('matters').update({
+        status: selectedMatter.status,
+        forum: selectedMatter.forum,
+        cts_number: selectedMatter.cts_number,
+        assigned_advocate_id: selectedMatter.assigned_advocate_id || null,
+        next_hearing_at: selectedMatter.next_hearing_at || null,
+      }).eq('id', selectedMatter.id);
+      if (updateError) throw updateError;
+      setNotice('Matter details saved.');
+      await loadAdminWorkspace();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to save matter details.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleUploadDocument = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedMatter || !profile || !documentForm.file) {
+      setError('Choose a file before uploading.');
+      return;
+    }
+    const file = documentForm.file;
+    if (file.size > 50 * 1024 * 1024) {
+      setError('The file is larger than the current 50 MB limit.');
+      return;
+    }
+    setSubmitting(true);
+    setError('');
+    setNotice('');
+    const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '-').slice(0, 120);
+    const storagePath = `${selectedMatter.id}/${crypto.randomUUID()}-${safeName}`;
+    try {
+      const client = requireSupabase();
+      const { error: uploadError } = await client.storage.from('legal-documents')
+        .upload(storagePath, file, { contentType: file.type || undefined, upsert: false });
+      if (uploadError) throw uploadError;
+      const { error: recordError } = await client.from('matter_documents').insert({
+        matter_id: selectedMatter.id,
+        uploaded_by: profile.id,
+        storage_path: storagePath,
+        file_name: file.name,
+        mime_type: file.type || null,
+        size_bytes: file.size,
+        category: documentForm.category,
+        lifecycle_stage: 'Drafting',
+        progress_percent: 0,
+        urgency: 'medium',
+        client_visible: documentForm.client_visible,
+      });
+      if (recordError) {
+        await client.storage.from('legal-documents').remove([storagePath]);
+        throw recordError;
+      }
+      setDocumentForm({ file: null, category: 'Pleadings', client_visible: false });
+      setShowDocumentForm(false);
+      setNotice(documentForm.client_visible
+        ? 'Document uploaded and made available in the client portal.'
+        : 'Document uploaded securely for firm use only.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to upload the document.');
     } finally {
       setSubmitting(false);
     }
@@ -140,111 +359,113 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-3 backdrop-blur-md sm:p-6">
-      <section className="relative flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0b111c] text-white shadow-2xl">
+      <section className="relative flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0b111c] text-white shadow-2xl">
         <header className="flex items-center justify-between border-b border-white/10 bg-[#101827] px-5 py-4 sm:px-7">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#c5a880]/10 text-[#c5a880]">
-              <ShieldCheck size={21} />
-            </div>
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#c5a880]/10 text-[#c5a880]"><ShieldCheck size={21} /></div>
             <div className="min-w-0">
               <h2 className="truncate font-serif text-lg font-semibold tracking-wide">Petersons Advocates · Admin Console</h2>
               <p className="text-xs text-slate-400">{profile ? `Signed in as ${profile.email || email}` : 'Authorised firm administration'}</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            {profile && (
-              <button type="button" onClick={handleSignOut} disabled={submitting} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300 hover:bg-white/5 disabled:opacity-50">
-                <LogOut size={14} /> Sign out
-              </button>
-            )}
-            <button type="button" onClick={onClose} aria-label="Close Admin Console" className="rounded-lg p-2 text-slate-400 hover:bg-white/5 hover:text-white">
-              <X size={19} />
-            </button>
+            {profile && <button type="button" onClick={handleSignOut} disabled={submitting} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300 hover:bg-white/5 disabled:opacity-50"><LogOut size={14} /> Sign out</button>}
+            <button type="button" onClick={onClose} aria-label="Close Admin Console" className="rounded-lg p-2 text-slate-400 hover:bg-white/5 hover:text-white"><X size={19} /></button>
           </div>
         </header>
 
         <div className="overflow-y-auto p-5 sm:p-7">
-          {error && (
-            <div role="alert" className="mb-5 flex items-start gap-3 rounded-xl bg-rose-500/10 p-4 text-sm text-rose-200">
-              <AlertCircle size={18} className="mt-0.5 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-
+          {error && <div role="alert" className="mb-4 flex items-start gap-3 rounded-xl bg-rose-500/10 p-4 text-sm text-rose-200"><AlertCircle size={18} className="mt-0.5 shrink-0" /><span>{error}</span></div>}
+          {notice && <div role="status" className="mb-4 rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-3 text-sm text-emerald-200">{notice}</div>}
           {loading ? (
-            <div className="flex min-h-48 items-center justify-center gap-3 text-sm text-slate-400">
-              <RefreshCw size={18} className="animate-spin" /> Verifying administrator access…
-            </div>
+            <div className="flex min-h-48 items-center justify-center gap-3 text-sm text-slate-400"><RefreshCw size={18} className="animate-spin" /> Verifying administrator access…</div>
           ) : profile ? (
             <div className="space-y-6">
               <div className="grid gap-4 sm:grid-cols-3">
-                <div className="rounded-xl bg-white/[0.04] p-5">
-                  <p className="text-xs uppercase tracking-widest text-slate-400">Total matters</p>
-                  <p className="mt-2 text-3xl font-semibold text-[#d6bd98]">{matters.length}</p>
-                </div>
-                <div className="rounded-xl bg-white/[0.04] p-5">
-                  <p className="text-xs uppercase tracking-widest text-slate-400">Open matters</p>
-                  <p className="mt-2 text-3xl font-semibold text-[#d6bd98]">{matters.filter((matter) => matter.status.toLowerCase() === 'open').length}</p>
-                </div>
-                <div className="rounded-xl bg-white/[0.04] p-5">
-                  <p className="text-xs uppercase tracking-widest text-slate-400">Staff accounts</p>
-                  <p className="mt-2 text-3xl font-semibold text-[#d6bd98]">1</p>
-                  <p className="mt-1 text-xs text-slate-500">Only the primary administrator is enabled at this stage.</p>
+                <div className="rounded-xl bg-white/[0.04] p-5"><p className="text-xs uppercase tracking-widest text-slate-400">Total matters</p><p className="mt-2 text-3xl font-semibold text-[#d6bd98]">{matters.length}</p></div>
+                <div className="rounded-xl bg-white/[0.04] p-5"><p className="text-xs uppercase tracking-widest text-slate-400">Open matters</p><p className="mt-2 text-3xl font-semibold text-[#d6bd98]">{matters.filter((matter) => !['closed', 'archived'].includes(matter.status)).length}</p></div>
+                <div className="rounded-xl bg-white/[0.04] p-5"><p className="text-xs uppercase tracking-widest text-slate-400">Active clients</p><p className="mt-2 text-3xl font-semibold text-[#d6bd98]">{clients.length}</p><p className="mt-1 text-xs text-slate-500">Existing active client accounts</p></div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h3 className="flex items-center gap-2 font-medium"><BriefcaseBusiness size={17} className="text-[#c5a880]" /> Matter management</h3>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => void loadAdminWorkspace()} className="inline-flex items-center gap-2 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300 hover:bg-white/5"><RefreshCw size={14} /> Refresh</button>
+                  <button type="button" onClick={() => setShowMatterForm((value) => !value)} className="inline-flex items-center gap-2 rounded-lg bg-[#c5a880] px-3 py-2 text-xs font-semibold text-[#111827] hover:bg-[#d7bd98]"><Plus size={14} /> New matter</button>
                 </div>
               </div>
 
-              <div className="overflow-hidden rounded-xl bg-white/[0.035]">
-                <div className="flex items-center justify-between border-b border-white/10 px-5 py-4">
-                  <div className="flex items-center gap-2">
-                    <BriefcaseBusiness size={17} className="text-[#c5a880]" />
-                    <h3 className="font-medium">Matter register</h3>
+              {showMatterForm && (
+                <form onSubmit={handleCreateMatter} className="grid gap-3 rounded-xl border border-white/10 bg-white/[0.035] p-4 sm:grid-cols-2">
+                  <h4 className="font-medium sm:col-span-2">Register a client matter</h4>
+                  <label className={labelClass}>Matter reference<input required value={matterForm.reference} onChange={(e) => setMatterForm({ ...matterForm, reference: e.target.value })} className={inputClass} placeholder="e.g. PA/2026/001" /></label>
+                  <label className={labelClass}>Matter title<input required value={matterForm.title} onChange={(e) => setMatterForm({ ...matterForm, title: e.target.value })} className={inputClass} placeholder="Matter name" /></label>
+                  <label className={labelClass}>Client account<select required value={matterForm.client_id} onChange={(e) => setMatterForm({ ...matterForm, client_id: e.target.value })} className={inputClass}><option value="">Select an active client</option>{clients.map((item) => <option key={item.id} value={item.id}>{item.full_name || item.email || item.id}</option>)}</select></label>
+                  <label className={labelClass}>Assign advocate<select value={matterForm.assigned_advocate_id} onChange={(e) => setMatterForm({ ...matterForm, assigned_advocate_id: e.target.value })} className={inputClass}><option value="">Unassigned</option>{advocates.map((item) => <option key={item.id} value={item.id}>{item.full_name || item.email}</option>)}</select></label>
+                  <label className={labelClass}>Court / forum<input value={matterForm.forum} onChange={(e) => setMatterForm({ ...matterForm, forum: e.target.value })} className={inputClass} /></label>
+                  <label className={labelClass}>CTS number<input value={matterForm.cts_number} onChange={(e) => setMatterForm({ ...matterForm, cts_number: e.target.value })} className={inputClass} /></label>
+                  <label className={labelClass}>Date opened<input type="date" required value={matterForm.opened_at} onChange={(e) => setMatterForm({ ...matterForm, opened_at: e.target.value })} className={inputClass} /></label>
+                  <label className={labelClass}>Next hearing<input type="datetime-local" value={matterForm.next_hearing_at} onChange={(e) => setMatterForm({ ...matterForm, next_hearing_at: e.target.value })} className={inputClass} /></label>
+                  <label className={labelClass}>Status<select value={matterForm.status} onChange={(e) => setMatterForm({ ...matterForm, status: e.target.value })} className={inputClass}><option value="open">Open</option><option value="in_progress">In progress</option><option value="awaiting_client">Awaiting client</option><option value="in_court">In court</option><option value="closed">Closed</option></select></label>
+                  <label className={labelClass}>Matter description<textarea value={matterForm.description} onChange={(e) => setMatterForm({ ...matterForm, description: e.target.value })} className={inputClass} rows={2} /></label>
+                  <div className="flex flex-wrap gap-2 sm:col-span-2"><button disabled={submitting} className="rounded-lg bg-[#c5a880] px-4 py-2.5 text-sm font-semibold text-[#111827] disabled:opacity-50">{submitting ? 'Saving…' : 'Create matter'}</button><button type="button" onClick={() => setShowMatterForm(false)} className="rounded-lg border border-white/10 px-4 py-2.5 text-sm text-slate-300">Cancel</button></div>
+                </form>
+              )}
+
+              <div className="grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
+                <div className="space-y-4">
+                  <div className="overflow-hidden rounded-xl bg-white/[0.035]">
+                    <div className="border-b border-white/10 px-5 py-4"><h4 className="font-medium">Matter register</h4></div>
+                    {matters.length ? <div className="max-h-80 overflow-auto"><table className="w-full min-w-[580px] text-left text-sm"><thead className="sticky top-0 bg-[#151d2a] text-xs uppercase tracking-wider text-slate-500"><tr><th className="px-4 py-3">Reference</th><th className="px-4 py-3">Matter</th><th className="px-4 py-3">Status</th><th className="px-4 py-3">Next hearing</th></tr></thead><tbody>{matters.map((matter) => <tr key={matter.id} onClick={() => setSelectedMatterId(matter.id)} className={`cursor-pointer border-t border-white/[0.06] hover:bg-white/[0.04] ${selectedMatterId === matter.id ? 'bg-white/[0.06]' : ''}`}><td className="px-4 py-3 font-medium text-[#d6bd98]">{matter.reference}</td><td className="px-4 py-3 text-slate-200">{matter.title}</td><td className="px-4 py-3 text-slate-300">{matter.status.replaceAll('_', ' ')}</td><td className="px-4 py-3 text-slate-400">{matter.next_hearing_at ? new Date(matter.next_hearing_at).toLocaleString('en-KE') : '—'}</td></tr>)}</tbody></table></div> : <p className="px-5 py-8 text-sm text-slate-400">No matters have been added to the register yet.</p>}
                   </div>
-                  <button type="button" onClick={() => void loadAdminWorkspace()} className="inline-flex items-center gap-2 rounded-lg px-3 py-2 text-xs text-slate-300 hover:bg-white/5">
-                    <RefreshCw size={14} /> Refresh
-                  </button>
+
+                  {selectedMatter && (
+                    <form onSubmit={handleMatterChange} className="space-y-3 rounded-xl border border-white/10 bg-white/[0.035] p-4">
+                      <h4 className="font-medium">Matter details · {selectedMatter.reference}</h4>
+                      <label className={labelClass}>Status<select value={selectedMatter.status} onChange={(e) => setMatters((rows) => rows.map((row) => row.id === selectedMatter.id ? { ...row, status: e.target.value } : row))} className={inputClass}><option value="open">Open</option><option value="in_progress">In progress</option><option value="awaiting_client">Awaiting client</option><option value="in_court">In court</option><option value="closed">Closed</option><option value="archived">Archived</option></select></label>
+                      <label className={labelClass}>Assigned advocate<select value={selectedMatter.assigned_advocate_id || ''} onChange={(e) => setMatters((rows) => rows.map((row) => row.id === selectedMatter.id ? { ...row, assigned_advocate_id: e.target.value || null } : row))} className={inputClass}><option value="">Unassigned</option>{advocates.map((item) => <option key={item.id} value={item.id}>{item.full_name || item.email}</option>)}</select></label>
+                      <label className={labelClass}>Court / forum<input value={selectedMatter.forum || ''} onChange={(e) => setMatters((rows) => rows.map((row) => row.id === selectedMatter.id ? { ...row, forum: e.target.value } : row))} className={inputClass} /></label>
+                      <label className={labelClass}>CTS number<input value={selectedMatter.cts_number || ''} onChange={(e) => setMatters((rows) => rows.map((row) => row.id === selectedMatter.id ? { ...row, cts_number: e.target.value } : row))} className={inputClass} /></label>
+                      <label className={labelClass}>Next hearing date/time<input type="datetime-local" value={selectedMatter.next_hearing_at ? new Date(selectedMatter.next_hearing_at).toISOString().slice(0, 16) : ''} onChange={(e) => setMatters((rows) => rows.map((row) => row.id === selectedMatter.id ? { ...row, next_hearing_at: e.target.value ? new Date(e.target.value).toISOString() : null } : row))} className={inputClass} /></label>
+                      <button disabled={submitting} className="rounded-lg border border-[#c5a880]/40 px-4 py-2.5 text-sm text-[#e0c59d] disabled:opacity-50">Save matter details</button>
+                    </form>
+                  )}
                 </div>
-                {matters.length ? (
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[620px] text-left text-sm">
-                      <thead className="text-xs uppercase tracking-wider text-slate-500">
-                        <tr><th className="px-5 py-3">Reference</th><th className="px-5 py-3">Matter</th><th className="px-5 py-3">Forum</th><th className="px-5 py-3">Status</th><th className="px-5 py-3">Next hearing</th></tr>
-                      </thead>
-                      <tbody>
-                        {matters.map((matter) => (
-                          <tr key={matter.id} className="border-t border-white/[0.06]">
-                            <td className="px-5 py-3 font-medium text-[#d6bd98]">{matter.reference}</td>
-                            <td className="px-5 py-3 text-slate-200">{matter.title}</td>
-                            <td className="px-5 py-3 text-slate-400">{matter.forum || '—'}</td>
-                            <td className="px-5 py-3 text-slate-300">{matter.status}</td>
-                            <td className="px-5 py-3 text-slate-400">{matter.next_hearing_at ? new Date(matter.next_hearing_at).toLocaleString() : '—'}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : <p className="px-5 py-8 text-sm text-slate-400">No matters have been added to the register yet.</p>}
+
+                <div className="space-y-4">
+                  {selectedMatter ? (
+                    <>
+                      <div className="rounded-xl bg-white/[0.035] p-4">
+                        <div className="mb-3 flex items-center justify-between gap-2"><h4 className="font-medium">Case updates</h4><button type="button" onClick={() => setShowUpdateForm((value) => !value)} className="inline-flex items-center gap-1 rounded-lg bg-[#c5a880] px-3 py-2 text-xs font-semibold text-[#111827]"><Plus size={13} /> Add update</button></div>
+                        {showUpdateForm && <form onSubmit={handlePostUpdate} className="mb-4 space-y-3 rounded-lg border border-white/10 p-3"><label className={labelClass}>Update heading<input required value={updateForm.title} onChange={(e) => setUpdateForm({ ...updateForm, title: e.target.value })} className={inputClass} /></label><label className={labelClass}>Update details<textarea required rows={4} value={updateForm.body} onChange={(e) => setUpdateForm({ ...updateForm, body: e.target.value })} className={inputClass} /></label><label className={labelClass}>Visibility<select value={updateForm.visibility} onChange={(e) => setUpdateForm({ ...updateForm, visibility: e.target.value as 'client' | 'firm' })} className={inputClass}><option value="client">Publish to client portal</option><option value="firm">Internal firm note only</option></select></label><div className="flex gap-2"><button disabled={submitting} className="rounded-lg bg-[#c5a880] px-3 py-2 text-xs font-semibold text-[#111827]">{submitting ? 'Publishing…' : 'Publish update'}</button><button type="button" onClick={() => setShowUpdateForm(false)} className="rounded-lg border border-white/10 px-3 py-2 text-xs">Cancel</button></div></form>}
+                        <div className="max-h-64 space-y-3 overflow-y-auto">{updates.length ? updates.map((update) => <article key={update.id} className="border-l-2 border-[#c5a880]/50 pl-3"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium text-slate-200">{update.title}</p><span className="text-[10px] uppercase tracking-wider text-slate-500">{update.visibility === 'client' ? 'Client visible' : 'Firm only'}</span></div><p className="mt-1 whitespace-pre-wrap text-xs leading-5 text-slate-400">{update.body}</p><p className="mt-1 text-[10px] text-slate-600">{new Date(update.created_at).toLocaleString('en-KE')}</p></article>) : <p className="text-xs text-slate-500">No updates have been published for this matter.</p>}</div>
+                      </div>
+
+                      <div className="rounded-xl bg-white/[0.035] p-4">
+                        <div className="mb-3 flex items-center justify-between gap-2"><h4 className="font-medium">Matter documents</h4><button type="button" onClick={() => setShowDocumentForm((value) => !value)} className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-3 py-2 text-xs text-slate-300"><Upload size={13} /> Upload</button></div>
+                        {showDocumentForm && <form onSubmit={handleUploadDocument} className="space-y-3 rounded-lg border border-white/10 p-3"><label className={labelClass}>Choose document<input required type="file" onChange={(e) => setDocumentForm({ ...documentForm, file: e.target.files?.[0] || null })} className="mt-2 block w-full text-xs text-slate-300 file:mr-3 file:rounded-md file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-xs file:text-white" /></label><label className={labelClass}>Category<select value={documentForm.category} onChange={(e) => setDocumentForm({ ...documentForm, category: e.target.value })} className={inputClass}><option>Pleadings</option><option>Judicial Order</option><option>Submissions</option><option>Evidence</option><option>Correspondence</option></select></label><label className="flex items-center gap-2 text-xs text-slate-300"><input type="checkbox" checked={documentForm.client_visible} onChange={(e) => setDocumentForm({ ...documentForm, client_visible: e.target.checked })} /> Make this document available to the client</label><p className="text-[10px] text-slate-500">Private storage · Maximum file size 50 MB. Client access is controlled by matter permissions and this visibility setting.</p><div className="flex gap-2"><button disabled={submitting} className="rounded-lg bg-[#c5a880] px-3 py-2 text-xs font-semibold text-[#111827]">{submitting ? 'Uploading…' : 'Upload document'}</button><button type="button" onClick={() => setShowDocumentForm(false)} className="rounded-lg border border-white/10 px-3 py-2 text-xs">Cancel</button></div></form>}
+                        <p className="text-xs text-slate-500">Documents are stored in the private legal-documents bucket. Only authorised matter participants can retrieve permitted files.</p>
+                      </div>
+                      <div className="rounded-xl border border-white/10 p-4"><div className="flex items-center gap-2 text-sm text-slate-300"><CalendarClock size={16} className="text-[#c5a880]" /> Client and advocate views refresh from this matter record.</div><p className="mt-2 text-xs text-slate-500">Email alerts are not enabled yet; they require a verified sending address and a server-side email provider configuration.</p></div>
+                    </>
+                  ) : <div className="rounded-xl bg-white/[0.035] p-6 text-sm text-slate-500">Select a matter to manage its updates and documents.</div>}
+                </div>
               </div>
-              <p className="text-xs text-slate-500">Staff onboarding is disabled until each advocate’s identity and practising details are verified by the firm.</p>
+
+              <div className="rounded-xl border border-white/10 p-4">
+                <div className="flex items-center gap-2 text-sm font-medium text-slate-200"><FileText size={16} className="text-[#c5a880]" /> Client account directory</div>
+                <div className="mt-3 grid gap-2 sm:grid-cols-2">{clients.map((item) => <div key={item.id} className="rounded-lg bg-white/[0.035] p-3 text-xs"><p className="text-slate-200">{item.full_name || 'Client account'}</p><p className="mt-1 text-slate-500">{item.email || 'Email unavailable'}</p></div>)}</div>
+                {!clients.length && <p className="mt-2 text-xs text-slate-500">No active client accounts yet. New client authentication invitations will be added through a protected server-side onboarding action.</p>}
+              </div>
+              <p className="text-xs text-slate-500">Advocate onboarding remains disabled until each advocate’s identity and practising details are verified by the firm. Client accounts are not created from this browser interface; that requires a protected server-side invitation workflow.</p>
             </div>
           ) : (
             <div className="mx-auto max-w-md py-8">
-              <div className="mb-6 text-center">
-                <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#c5a880]/10 text-[#c5a880]">
-                  <LockKeyhole size={25} />
-                </div>
-                <h3 className="font-serif text-2xl">Administrator sign in</h3>
-                <p className="mt-2 text-sm text-slate-400">Access is limited to the approved firm administrator.</p>
-              </div>
+              <div className="mb-6 text-center"><div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#c5a880]/10 text-[#c5a880]"><ShieldCheck size={25} /></div><h3 className="font-serif text-2xl">Administrator sign in</h3><p className="mt-2 text-sm text-slate-400">Access is limited to the approved firm administrator.</p></div>
               <form onSubmit={handleSignIn} className="space-y-4">
-                <label className="block text-xs text-slate-400">Administrator email
-                  <input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#111b2a] px-4 py-3 text-sm text-white outline-none focus:border-[#c5a880]/60" />
-                </label>
-                <label className="block text-xs text-slate-400">Password
-                  <input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#111b2a] px-4 py-3 text-sm text-white outline-none focus:border-[#c5a880]/60" />
-                </label>
-                <button type="submit" disabled={submitting} className="w-full rounded-xl bg-[#c5a880] px-4 py-3 text-sm font-semibold text-[#111827] transition hover:bg-[#d7bd98] disabled:opacity-50">
-                  {submitting ? 'Verifying…' : 'Sign in to Admin Console'}
-                </button>
+                <label className="block text-xs text-slate-400">Administrator email<input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} className={inputClass} /></label>
+                <label className="block text-xs text-slate-400">Password<input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} className={inputClass} /></label>
+                <button type="submit" disabled={submitting} className="w-full rounded-xl bg-[#c5a880] px-4 py-3 text-sm font-semibold text-[#111827] transition hover:bg-[#d7bd98] disabled:opacity-50">{submitting ? 'Verifying…' : 'Sign in to Admin Console'}</button>
               </form>
               <p className="mt-5 text-center text-xs text-slate-500">Approved account: servedupon@gmail.com</p>
             </div>
