@@ -618,12 +618,6 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
                 </div>
               </div>
 
-              <div className="rounded-xl border border-white/10 p-4">
-                <div className="flex items-center gap-2 text-sm font-medium text-slate-200"><FileText size={16} className="text-[#c5a880]" /> Client account directory</div>
-                <div className="mt-3 grid gap-2 sm:grid-cols-2">{clients.map((item) => <div key={item.id} className="rounded-lg bg-white/[0.035] p-3 text-xs"><p className="text-slate-200">{item.full_name || 'Client account'}</p><p className="mt-1 text-slate-500">{item.email || 'Email unavailable'}</p></div>)}</div>
-                {!clients.length && <p className="mt-2 text-xs text-slate-500">No active client accounts yet. New client authentication invitations will be added through a protected server-side onboarding action.</p>}
-              </div>
-              <p className="text-xs text-slate-500">Advocate onboarding remains disabled until each advocate’s identity and practising details are verified by the firm. Client accounts are not created from this browser interface; that requires a protected server-side invitation workflow.</p>
             </div>
           ) : (
             <div className="mx-auto max-w-md py-8">
