@@ -12,6 +12,7 @@ type ProfileRow = {
   role: 'client' | 'advocate' | 'admin';
   account_status: string;
   requested_role: 'client' | 'advocate';
+  email_verified: boolean;
   phone?: string | null;
   professional_registration_number?: string;
 };
@@ -122,7 +123,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
 
       setProfile(account as ProfileRow);
       const [profileResult, matterResult] = await Promise.all([
-        client.from('profiles').select('id,email,full_name,role,account_status,requested_role,phone,professional_registration_number').order('full_name'),
+        client.from('profiles').select('id,email,full_name,role,account_status,requested_role,phone,professional_registration_number,email_verified').order('full_name'),
         client.from('matters').select('id,reference,title,description,status,forum,cts_number,next_hearing_at,opened_at,client_id,assigned_advocate_id').order('updated_at', { ascending: false }),
       ]);
       if (profileResult.error) throw profileResult.error;
@@ -429,10 +430,11 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
                           <p className="font-medium text-white">{applicant.full_name || 'Name not provided'}</p>
                           <p className="break-all text-xs text-slate-400">{applicant.email || 'No email'} · {applicant.requested_role === 'advocate' ? 'Advocate applicant' : 'Client applicant'}</p>
                           {applicant.phone && <p className="mt-1 text-xs text-slate-500">Phone: {applicant.phone}</p>}
+                          <p className={`mt-1 text-xs ${applicant.email_verified ? 'text-emerald-300' : 'text-amber-200'}`}>{applicant.email_verified ? 'Email verified' : 'Email verification pending — approval disabled'}</p>
                           {applicant.requested_role === 'advocate' && applicant.professional_registration_number && <p className="mt-1 text-xs text-slate-500">LSK / practising certificate: {applicant.professional_registration_number}</p>}
                         </div>
                         <div className="flex shrink-0 gap-2">
-                          <button type="button" disabled={submitting} onClick={() => void handleReviewApplication(applicant, true)} className="rounded-lg bg-[#c5a880] px-3 py-2 text-xs font-semibold text-[#111827] disabled:opacity-50">Approve</button>
+                          <button type="button" disabled={submitting || !applicant.email_verified} onClick={() => void handleReviewApplication(applicant, true)} className="rounded-lg bg-[#c5a880] px-3 py-2 text-xs font-semibold text-[#111827] disabled:opacity-50">Approve</button>
                           <button type="button" disabled={submitting} onClick={() => void handleReviewApplication(applicant, false)} className="rounded-lg border border-rose-400/30 px-3 py-2 text-xs text-rose-200 disabled:opacity-50">Decline</button>
                         </div>
                       </div>
