@@ -229,6 +229,143 @@ export type Database = {
           },
         ]
       }
+      advocate_matter_proposals: {
+        Row: {
+          admin_note: string
+          advocate_id: string
+          client_email: string
+          client_name: string
+          client_phone: string
+          created_at: string
+          description: string
+          forum: string
+          id: string
+          proposed_reference: string
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          title: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          admin_note?: string
+          advocate_id: string
+          client_email: string
+          client_name: string
+          client_phone?: string
+          created_at?: string
+          description?: string
+          forum?: string
+          id?: string
+          proposed_reference?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          admin_note?: string
+          advocate_id?: string
+          client_email?: string
+          client_name?: string
+          client_phone?: string
+          created_at?: string
+          description?: string
+          forum?: string
+          id?: string
+          proposed_reference?: string
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "advocate_matter_proposals_advocate_id_fkey"
+            columns: ["advocate_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "advocate_matter_proposals_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      advocate_practising_certificates: {
+        Row: {
+          admin_note: string
+          advocate_id: string
+          certificate_number: string
+          certificate_year: number
+          created_at: string
+          expiry_date: string
+          file_name: string
+          id: string
+          issue_date: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          storage_path: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          admin_note?: string
+          advocate_id: string
+          certificate_number: string
+          certificate_year: number
+          created_at?: string
+          expiry_date: string
+          file_name: string
+          id?: string
+          issue_date?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          storage_path: string
+          updated_at?: string
+        }
+        Update: {
+          admin_note?: string
+          advocate_id?: string
+          certificate_number?: string
+          certificate_year?: number
+          created_at?: string
+          expiry_date?: string
+          file_name?: string
+          id?: string
+          issue_date?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          storage_path?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "advocate_practising_certificates_advocate_id_fkey"
+            columns: ["advocate_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "advocate_practising_certificates_reviewed_by_fkey"
+            columns: ["reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       advocate_private_profiles: {
         Row: {
           advocate_id: string
