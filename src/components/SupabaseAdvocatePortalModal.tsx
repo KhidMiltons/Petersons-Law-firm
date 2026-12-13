@@ -150,7 +150,9 @@ export const SupabaseAdvocatePortalModal: React.FC<SupabaseAdvocatePortalModalPr
             <div className="rounded-xl border border-white/10 bg-[#0E1624] p-5"><p className="text-xs text-slate-400">Matter proposals</p><p className="mt-2 text-3xl font-semibold text-white">{proposals.filter(p=>p.status==='pending').length}<span className="ml-2 text-xs font-normal text-slate-400">awaiting review</span></p></div>
             <div className="rounded-xl border border-white/10 bg-[#0E1624] p-5"><p className="text-xs text-slate-400">Practising certificate</p><p className="mt-2 text-lg font-semibold text-white">{latestApprovedCertificate?latestApprovedCertificate.status==='approved'?'Approved':'Review required':'Not yet approved'}</p></div>
           </div>
-          <section id="advocate-profile" className="scroll-mt-4 rounded-xl border border-white/10 bg-[#0E1624] p-5">
+          <div id="advocate-profile" className="scroll-mt-4 space-y-4">
+          <AdvocatePublicProfileEditor advocateId={profile.id} fullName={profileForm.full_name} registrationNumber={profileForm.professional_registration_number}/>
+          <section className="rounded-xl border border-white/10 bg-[#0E1624] p-5">
             <div className="mb-4 flex items-center gap-2"><UserRound size={18} className="text-[#a4875e]"/><div><h3 className="font-semibold text-white">My professional profile</h3><p className="text-xs text-slate-400">Keep your contact and professional details current.</p></div></div>
             <form onSubmit={handleSaveProfile} className="grid gap-4 sm:grid-cols-2">
               <label className={label}>Full name<input required value={profileForm.full_name} onChange={e=>setProfileForm({...profileForm,full_name:e.target.value})} className={field}/></label>
@@ -160,7 +162,7 @@ export const SupabaseAdvocatePortalModal: React.FC<SupabaseAdvocatePortalModalPr
               <div className="sm:col-span-2"><button disabled={submitting} className={buttonPrimary}>Save profile details</button></div>
             </form>
           </section>
-          <AdvocatePublicProfileEditor advocateId={profile.id} fullName={profileForm.full_name} registrationNumber={profileForm.professional_registration_number}/>
+          </div>
           <div id="advocate-jobs" className="scroll-mt-4"><AdvocateJobsPanel advocateId={profile.id}/></div>
           <section id="advocate-matters" className="scroll-mt-4 rounded-xl border border-white/10 bg-[#0E1624] p-5">
             <div className="mb-4 flex items-center justify-between gap-3"><div className="flex items-center gap-2"><FilePlus2 size={18} className="text-[#a4875e]"/><div><h3 className="font-semibold text-white">Submit a new matter</h3><p className="text-xs text-slate-400">Proposals are reviewed by the administrator before entering the firm matter register.</p></div></div></div>
