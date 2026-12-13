@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AlertCircle, BriefcaseBusiness, LogOut, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { requireSupabase } from '../lib/supabase';
+import { registerAdvocate } from '../lib/auth';
 
 type AdvocateProfile = {
   id: string;
@@ -27,6 +28,11 @@ interface SupabaseAdvocatePortalModalProps {
 export const SupabaseAdvocatePortalModal: React.FC<SupabaseAdvocatePortalModalProps> = ({ isOpen, onClose }) => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [isRegistering, setIsRegistering] = useState(false);
+  const [registrationName, setRegistrationName] = useState('');
+  const [registrationPhone, setRegistrationPhone] = useState('');
+  const [registrationNumber, setRegistrationNumber] = useState('');
+  const [notice, setNotice] = useState('');
   const [profile, setProfile] = useState<AdvocateProfile | null>(null);
   const [matters, setMatters] = useState<AssignedMatter[]>([]);
   const [loading, setLoading] = useState(false);
@@ -116,6 +122,31 @@ export const SupabaseAdvocatePortalModal: React.FC<SupabaseAdvocatePortalModalPr
     }
   };
 
+  const handleAdvocateRegistration = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSubmitting(true);
+    setError('');
+    setNotice('');
+    try {
+      const { data, error: registrationError } = await registerAdvocate({
+        email,
+        password,
+        fullName: registrationName,
+        phone: registrationPhone,
+        professionalRegistrationNumber: registrationNumber,
+      });
+      if (registrationError) throw registrationError;
+      if (data.session) await requireSupabase().auth.signOut();
+      setPassword('');
+      setIsRegistering(false);
+      setNotice('Your advocate application has been submitted. Your account will remain pending until the firm administrator verifies and approves it.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to submit your advocate application.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   const handleSignOut = async () => {
     setSubmitting(true);
     setError('');
@@ -169,12 +200,28 @@ export const SupabaseAdvocatePortalModal: React.FC<SupabaseAdvocatePortalModalPr
           ) : (
             <div className="mx-auto max-w-md py-8">
               <div className="mb-6 text-center"><div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#c5a880]/10 text-[#c5a880]"><BriefcaseBusiness size={25} /></div><h3 className="font-serif text-2xl">Advocate sign in</h3><p className="mt-2 text-sm text-slate-400">Access is limited to active advocate accounts authorised by the firm.</p></div>
-              <form onSubmit={handleSignIn} className="space-y-4">
-                <label className="block text-xs text-slate-400">Advocate email<input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#111b2a] px-4 py-3 text-sm text-white outline-none focus:border-[#c5a880]/60" /></label>
-                <label className="block text-xs text-slate-400">Password<input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#111b2a] px-4 py-3 text-sm text-white outline-none focus:border-[#c5a880]/60" /></label>
-                <button type="submit" disabled={submitting} className="w-full rounded-xl bg-[#c5a880] px-4 py-3 text-sm font-semibold text-[#111827] transition hover:bg-[#d7bd98] disabled:opacity-50">{submitting ? 'Verifying…' : 'Sign in to Advocate Portal'}</button>
-              </form>
-              <p className="mt-5 text-center text-xs text-slate-500">Advocate accounts are created and activated by the firm administrator.</p>
+              {notice && <div role="status" className="mb-4 rounded-xl bg-emerald-500/10 p-3 text-xs leading-5 text-emerald-200">{notice}</div>}
+              {isRegistering ? (
+                <form onSubmit={handleAdvocateRegistration} className="space-y-4">
+                  <label className="block text-xs text-slate-400">Full legal name<input required value={registrationName} onChange={(event) => setRegistrationName(event.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#111b2a] px-4 py-3 text-sm text-white" /></label>
+                  <label className="block text-xs text-slate-400">Professional email<input type="email" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#111b2a] px-4 py-3 text-sm text-white" /></label>
+                  <label className="block text-xs text-slate-400">Phone number<input type="tel" required value={registrationPhone} onChange={(event) => setRegistrationPhone(event.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#111b2a] px-4 py-3 text-sm text-white" /></label>
+                  <label className="block text-xs text-slate-400">LSK practising certificate / registration number<input required value={registrationNumber} onChange={(event) => setRegistrationNumber(event.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#111b2a] px-4 py-3 text-sm text-white" /></label>
+                  <label className="block text-xs text-slate-400">Create password<input type="password" minLength={8} autoComplete="new-password" required value={password} onChange={(event) => setPassword(event.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#111b2a] px-4 py-3 text-sm text-white" /></label>
+                  <button type="submit" disabled={submitting} className="w-full rounded-xl bg-[#c5a880] px-4 py-3 text-sm font-semibold text-[#111827] disabled:opacity-50">{submitting ? 'Submitting…' : 'Submit advocate application'}</button>
+                  <button type="button" onClick={() => { setIsRegistering(false); setError(''); }} className="w-full rounded-xl border border-white/10 px-4 py-3 text-sm text-slate-300">Back to sign in</button>
+                </form>
+              ) : (
+                <>
+                  <form onSubmit={handleSignIn} className="space-y-4">
+                    <label className="block text-xs text-slate-400">Advocate email<input type="email" autoComplete="username" required value={email} onChange={(event) => setEmail(event.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#111b2a] px-4 py-3 text-sm text-white outline-none focus:border-[#c5a880]/60" /></label>
+                    <label className="block text-xs text-slate-400">Password<input type="password" autoComplete="current-password" required value={password} onChange={(event) => setPassword(event.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-[#111b2a] px-4 py-3 text-sm text-white outline-none focus:border-[#c5a880]/60" /></label>
+                    <button type="submit" disabled={submitting} className="w-full rounded-xl bg-[#c5a880] px-4 py-3 text-sm font-semibold text-[#111827] transition hover:bg-[#d7bd98] disabled:opacity-50">{submitting ? 'Verifying…' : 'Sign in to Advocate Portal'}</button>
+                  </form>
+                  <button type="button" onClick={() => { setIsRegistering(true); setNotice(''); setError(''); }} className="mt-4 w-full rounded-xl border border-[#c5a880]/50 px-4 py-3 text-sm font-semibold text-[#e0c59d] hover:bg-[#c5a880]/10">Register as an advocate</button>
+                  <p className="mt-5 text-center text-xs text-slate-500">New applications require administrator verification and approval before portal access.</p>
+                </>
+              )}
             </div>
           )}
         </div>
