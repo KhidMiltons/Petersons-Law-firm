@@ -229,6 +229,61 @@ export type Database = {
           },
         ]
       }
+      advocate_job_updates: {
+        Row: {
+          advocate_id: string
+          body: string
+          created_at: string
+          document_name: string | null
+          document_path: string | null
+          id: string
+          progress_percent: number
+          service_request_id: string
+          status: string
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          advocate_id: string
+          body?: string
+          created_at?: string
+          document_name?: string | null
+          document_path?: string | null
+          id?: string
+          progress_percent?: number
+          service_request_id: string
+          status?: string
+          title: string
+        }
+        Update: {
+          advocate_id?: string
+          body?: string
+          created_at?: string
+          document_name?: string | null
+          document_path?: string | null
+          id?: string
+          progress_percent?: number
+          service_request_id?: string
+          status?: string
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "advocate_job_updates_advocate_id_fkey"
+            columns: ["advocate_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "advocate_job_updates_service_request_id_fkey"
+            columns: ["service_request_id"]
+            isOneToOne: false
+            referencedRelation: "service_requests"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       advocate_matter_proposals: {
         Row: {
           admin_note: string
@@ -418,6 +473,8 @@ export type Database = {
           is_public_directory: boolean
           name: string
           owner_uid: string | null
+          photo_url: string | null
+          profile_review_status: string
           role_title: string
           roll_number: string
           specialties: string[]
@@ -433,6 +490,8 @@ export type Database = {
           is_public_directory?: boolean
           name: string
           owner_uid?: string | null
+          photo_url?: string | null
+          profile_review_status?: string
           role_title?: string
           roll_number?: string
           specialties?: string[]
@@ -447,6 +506,8 @@ export type Database = {
           is_public_directory?: boolean
           name?: string
           owner_uid?: string | null
+          photo_url?: string | null
+          profile_review_status?: string
           role_title?: string
           roll_number?: string
           specialties?: string[]
@@ -536,6 +597,82 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      firm_activity_audit: {
+        Row: {
+          actor_id: string | null
+          created_at: string
+          entity_id: string | null
+          entity_table: string
+          event_type: string
+          id: string
+          summary: string
+        }
+        ComputedFields: never
+        Insert: {
+          actor_id?: string | null
+          created_at?: string
+          entity_id?: string | null
+          entity_table: string
+          event_type: string
+          id?: string
+          summary: string
+        }
+        Update: {
+          actor_id?: string | null
+          created_at?: string
+          entity_id?: string | null
+          entity_table?: string
+          event_type?: string
+          id?: string
+          summary?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "firm_activity_audit_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      firm_notifications: {
+        Row: {
+          body: string
+          created_at: string
+          event_type: string
+          id: string
+          read_at: string | null
+          recipient_role: string
+          related_id: string | null
+          related_table: string | null
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          body?: string
+          created_at?: string
+          event_type: string
+          id?: string
+          read_at?: string | null
+          recipient_role?: string
+          related_id?: string | null
+          related_table?: string | null
+          title: string
+        }
+        Update: {
+          body?: string
+          created_at?: string
+          event_type?: string
+          id?: string
+          read_at?: string | null
+          recipient_role?: string
+          related_id?: string | null
+          related_table?: string | null
+          title?: string
+        }
+        Relationships: []
       }
       matter_documents: {
         Row: {
@@ -844,6 +981,148 @@ export type Database = {
             columns: ["application_reviewed_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      service_catalog: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          description: string
+          id: string
+          is_active: boolean
+          name: string
+          price_kes: number | null
+          price_verified: boolean
+          pricing_type: string
+          updated_at: string
+          updated_by: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          is_active?: boolean
+          name: string
+          price_kes?: number | null
+          price_verified?: boolean
+          pricing_type?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          description?: string
+          id?: string
+          is_active?: boolean
+          name?: string
+          price_kes?: number | null
+          price_verified?: boolean
+          pricing_type?: string
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "service_catalog_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "service_catalog_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      service_requests: {
+        Row: {
+          assigned_advocate_id: string | null
+          client_id: string
+          client_instructions: string
+          completed_document_name: string | null
+          completed_document_path: string | null
+          created_at: string
+          deadline_at: string | null
+          id: string
+          quote_approved_at: string | null
+          quote_approved_by: string | null
+          quote_note: string
+          quoted_price_kes: number | null
+          service_id: string | null
+          status: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          assigned_advocate_id?: string | null
+          client_id: string
+          client_instructions?: string
+          completed_document_name?: string | null
+          completed_document_path?: string | null
+          created_at?: string
+          deadline_at?: string | null
+          id?: string
+          quote_approved_at?: string | null
+          quote_approved_by?: string | null
+          quote_note?: string
+          quoted_price_kes?: number | null
+          service_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          assigned_advocate_id?: string | null
+          client_id?: string
+          client_instructions?: string
+          completed_document_name?: string | null
+          completed_document_path?: string | null
+          created_at?: string
+          deadline_at?: string | null
+          id?: string
+          quote_approved_at?: string | null
+          quote_approved_by?: string | null
+          quote_note?: string
+          quoted_price_kes?: number | null
+          service_id?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "service_requests_assigned_advocate_id_fkey"
+            columns: ["assigned_advocate_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "service_requests_client_id_fkey"
+            columns: ["client_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "service_requests_quote_approved_by_fkey"
+            columns: ["quote_approved_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "service_requests_service_id_fkey"
+            columns: ["service_id"]
+            isOneToOne: false
+            referencedRelation: "service_catalog"
             referencedColumns: ["id"]
           },
         ]
