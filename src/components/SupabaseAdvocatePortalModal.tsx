@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, BriefcaseBusiness, CalendarClock, CheckCircle2, Clock3, FilePlus2, FileText, LogOut, RefreshCw, ShieldCheck, UserRound, Upload, X } from 'lucide-react';
+import { AlertCircle, BriefcaseBusiness, CalendarClock, FilePlus2, FileText, LogOut, RefreshCw, ShieldCheck, UserRound, Upload, X } from 'lucide-react';
 import { requireSupabase } from '../lib/supabase';
 import { registerAdvocate } from '../lib/auth';
 
