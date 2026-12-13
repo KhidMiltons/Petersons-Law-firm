@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Bell, CalendarDays, CheckCircle2, Clock3, Download, FileText, KeyRound, LogOut, RefreshCw, ShieldCheck, UserRound, X } from 'lucide-react';
+import { AlertCircle, Download, FileText, LogOut, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { ClientMatter } from '../data/firmData';
 import { getClientMatterDocumentUrl, loadClientPortalMatters } from '../lib/client-portal';
 import { signInWithEmail, registerClient, getPortalProfile, signOutPortal, onPortalAuthStateChange, type PortalProfile } from '../lib/auth';
