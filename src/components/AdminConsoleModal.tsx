@@ -107,7 +107,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
 
       const { data: account, error: profileError } = await client
         .from('profiles')
-        .select('id,email,full_name,role,account_status')
+        .select('id,email,full_name,role,account_status,requested_role,email_verified')
         .eq('id', user.id)
         .maybeSingle();
       if (profileError) throw profileError;
@@ -214,6 +214,10 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
 
   const handleReviewApplication = async (applicant: ProfileRow, approve: boolean) => {
     if (!profile || applicant.account_status !== 'pending') return;
+    if (approve && !applicant.email_verified) {
+      setError('The applicant must verify their email address before approval.');
+      return;
+    }
     setSubmitting(true);
     setError('');
     setNotice('');
