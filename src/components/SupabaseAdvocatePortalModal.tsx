@@ -126,8 +126,8 @@ export const SupabaseAdvocatePortalModal: React.FC<SupabaseAdvocatePortalModalPr
   return <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/45 p-3 backdrop-blur-sm sm:p-6" role="dialog" aria-modal="true" aria-label="Advocate Portal">
     <section className="relative flex max-h-[94vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#0B111C] text-[#E8EDF5] shadow-2xl">
       <header className="flex items-center justify-between border-b border-white/10 bg-[#0E1624] px-5 py-4 sm:px-7">
-        <div className="flex min-w-0 items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#b89b70]/15 text-[#94774f]"><BriefcaseBusiness size={20}/></div>
-          <div><h2 className="font-serif text-lg font-semibold text-white">Petersons Advocates</h2><p className="text-xs text-slate-400">{profile?profile.full_name:'Advocate Portal'}</p></div></div>
+        <div className="flex min-w-0 items-center gap-3"><div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#b89b70]/15 text-[#94774f]"><span className="text-xl" aria-hidden="true">⚖️</span></div>
+          <div><h2 className="font-serif text-lg font-semibold text-white">⚖️ Petersons Advocates</h2><p className="text-xs text-slate-400">{profile?profile.full_name:'Advocate Portal'}</p></div></div>
         <div className="flex items-center gap-2">{profile&&<button type="button" onClick={handleSignOut} disabled={submitting} className={buttonSecondary}><LogOut size={14}/> Sign out</button>}
           <button type="button" onClick={onClose} aria-label="Close Advocate Portal" className="rounded-lg p-2 text-slate-400 hover:bg-[#172337]"><X size={19}/></button></div>
       </header>
@@ -135,15 +135,22 @@ export const SupabaseAdvocatePortalModal: React.FC<SupabaseAdvocatePortalModalPr
         {error&&<div role="alert" className="mb-5 flex items-start gap-3 rounded-xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700"><AlertCircle size={18} className="mt-0.5 shrink-0"/><span>{error}</span></div>}
         {notice&&<div role="status" className="mb-5 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">{notice}</div>}
         {loading?<div className="flex min-h-48 items-center justify-center gap-3 text-sm text-slate-400"><RefreshCw size={18} className="animate-spin"/> Loading your workspace…</div>
-        :profile?<div className="space-y-6">
+        :profile?<div className="flex flex-col gap-5 lg:flex-row">
+          <aside className="h-fit rounded-2xl border border-[#C5A880]/20 bg-[#101827] p-3 lg:sticky lg:top-2 lg:w-56 lg:shrink-0">
+            <div className="mb-3 px-3 py-2"><p className="text-sm font-semibold text-white">⚖️ Advocate dashboard</p><p className="mt-1 text-[11px] text-slate-500">Your practice workspace</p></div>
+            <nav aria-label="Advocate dashboard sections" className="flex gap-2 overflow-x-auto lg:flex-col">
+              {[['#advocate-overview','📊 Overview'],['#advocate-profile','👤 My profile'],['#advocate-jobs','💼 Assigned jobs'],['#advocate-matters','⚖️ Matters'],['#advocate-certificate','📜 Practising certificate']].map(([href,label])=><a key={href} href={href} className="whitespace-nowrap rounded-lg px-3 py-2.5 text-xs text-slate-300 transition hover:bg-[#C5A880]/10 hover:text-[#E4C999]">{label}</a>)}
+            </nav>
+          </aside>
+          <div className="min-w-0 flex-1 space-y-6">
           {certificateWarning&&<div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><CalendarClock size={19} className="mt-0.5 shrink-0"/><div><p className="font-semibold">Your practising certificate is nearing expiry</p><p className="mt-1">Your approved certificate expires on {new Date(latestApprovedCertificate!.expiry_date+'T00:00:00').toLocaleDateString('en-KE')}{daysToExpiry!>=0? ` (in ${daysToExpiry} days)`:' (expired)'}. Please upload your renewed certificate for administrator approval.</p></div></div>}
           {!latestApprovedCertificate&&<div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><ShieldCheck size={19} className="mt-0.5 shrink-0"/><div><p className="font-semibold">Practising certificate required</p><p className="mt-1">Upload your current annual practising certificate. The firm administrator must verify and approve it.</p></div></div>}
-          <div className="grid gap-4 sm:grid-cols-3">
+          <div id="advocate-overview" className="scroll-mt-4 grid gap-4 sm:grid-cols-3">
             <div className="rounded-xl border border-white/10 bg-[#0E1624] p-5"><p className="text-xs text-slate-400">Assigned matters</p><p className="mt-2 text-3xl font-semibold text-white">{matters.length}</p></div>
             <div className="rounded-xl border border-white/10 bg-[#0E1624] p-5"><p className="text-xs text-slate-400">Matter proposals</p><p className="mt-2 text-3xl font-semibold text-white">{proposals.filter(p=>p.status==='pending').length}<span className="ml-2 text-xs font-normal text-slate-400">awaiting review</span></p></div>
             <div className="rounded-xl border border-white/10 bg-[#0E1624] p-5"><p className="text-xs text-slate-400">Practising certificate</p><p className="mt-2 text-lg font-semibold text-white">{latestApprovedCertificate?latestApprovedCertificate.status==='approved'?'Approved':'Review required':'Not yet approved'}</p></div>
           </div>
-          <section className="rounded-xl border border-white/10 bg-[#0E1624] p-5">
+          <section id="advocate-profile" className="scroll-mt-4 rounded-xl border border-white/10 bg-[#0E1624] p-5">
             <div className="mb-4 flex items-center gap-2"><UserRound size={18} className="text-[#a4875e]"/><div><h3 className="font-semibold text-white">My professional profile</h3><p className="text-xs text-slate-400">Keep your contact and professional details current.</p></div></div>
             <form onSubmit={handleSaveProfile} className="grid gap-4 sm:grid-cols-2">
               <label className={label}>Full name<input required value={profileForm.full_name} onChange={e=>setProfileForm({...profileForm,full_name:e.target.value})} className={field}/></label>
@@ -154,8 +161,8 @@ export const SupabaseAdvocatePortalModal: React.FC<SupabaseAdvocatePortalModalPr
             </form>
           </section>
           <AdvocatePublicProfileEditor advocateId={profile.id} fullName={profileForm.full_name} registrationNumber={profileForm.professional_registration_number}/>
-          <AdvocateJobsPanel advocateId={profile.id}/>
-          <section className="rounded-xl border border-white/10 bg-[#0E1624] p-5">
+          <div id="advocate-jobs" className="scroll-mt-4"><AdvocateJobsPanel advocateId={profile.id}/></div>
+          <section id="advocate-matters" className="scroll-mt-4 rounded-xl border border-white/10 bg-[#0E1624] p-5">
             <div className="mb-4 flex items-center justify-between gap-3"><div className="flex items-center gap-2"><FilePlus2 size={18} className="text-[#a4875e]"/><div><h3 className="font-semibold text-white">Submit a new matter</h3><p className="text-xs text-slate-400">Proposals are reviewed by the administrator before entering the firm matter register.</p></div></div></div>
             <form onSubmit={handleSubmitProposal} className="grid gap-3 sm:grid-cols-2">
               <label className={label}>Client full name<input required value={proposalForm.client_name} onChange={e=>setProposalForm({...proposalForm,client_name:e.target.value})} className={field}/></label>
@@ -168,7 +175,7 @@ export const SupabaseAdvocatePortalModal: React.FC<SupabaseAdvocatePortalModalPr
               <div className="sm:col-span-2"><button disabled={submitting} className={buttonPrimary}>{submitting?'Submitting…':'Submit for administrator approval'}</button></div>
             </form>
           </section>
-          <section className="rounded-xl border border-white/10 bg-[#0E1624] p-5">
+          <section id="advocate-certificate" className="scroll-mt-4 rounded-xl border border-white/10 bg-[#0E1624] p-5">
             <div className="mb-4 flex items-center gap-2"><Upload size={18} className="text-[#a4875e]"/><div><h3 className="font-semibold text-white">Annual practising certificate</h3><p className="text-xs text-slate-400">Upload a PDF, JPG or PNG. Maximum 10 MB. Approval is required.</p></div></div>
             <form onSubmit={handleUploadCertificate} className="grid gap-3 sm:grid-cols-2">
               <label className={label}>Certificate number<input required value={certificateForm.certificate_number} onChange={e=>setCertificateForm({...certificateForm,certificate_number:e.target.value})} className={field}/></label>
@@ -191,6 +198,7 @@ export const SupabaseAdvocatePortalModal: React.FC<SupabaseAdvocatePortalModalPr
             </div>
           </section>
           <p className="text-xs leading-5 text-slate-400">Matter proposals and practising certificates remain pending until reviewed by the firm administrator. Your access is limited to matters assigned to your advocate account.</p>
+          </div>
         </div>
         :<div className="mx-auto max-w-md py-8">
           <div className="mb-6 text-center"><div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#b89b70]/15 text-[#94774f]"><BriefcaseBusiness size={25}/></div><h3 className="font-serif text-2xl text-white">{isRegistering?'Advocate registration':'Advocate sign in'}</h3><p className="mt-2 text-sm text-slate-400">Secure access for authorised Petersons Advocates professionals.</p></div>
