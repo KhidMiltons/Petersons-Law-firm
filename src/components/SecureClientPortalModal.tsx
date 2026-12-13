@@ -16,7 +16,7 @@ export const SecureClientPortalModal:React.FC<SecureClientPortalModalProps>=({is
   const [email,setEmail]=useState('');const [password,setPassword]=useState('');const [isRegistering,setIsRegistering]=useState(false);
   const [registrationName,setRegistrationName]=useState('');const [registrationPhone,setRegistrationPhone]=useState('');
   const [registrationOrganization,setRegistrationOrganization]=useState('');const [registrationContactRole,setRegistrationContactRole]=useState('');
-  const [profile,setProfile]=useState<PortalProfile|null>(null);const [matters,setMatters]=useState<ClientMatter[]>([]);
+  const [profile,setProfile]=useState<PortalProfile|null>(null);const [matters,setMatters]=useState<ClientMatter[]>([]);const [profilePhotoUrl,setProfilePhotoUrl]=useState('');const [photoBusy,setPhotoBusy]=useState(false);
   const [activeMatterId,setActiveMatterId]=useState('');const [activeTab,setActiveTab]=useState<'matters'|'updates'|'documents'>('matters');
   const [loading,setLoading]=useState(false);const [submitting,setSubmitting]=useState(false);const [sendingReset,setSendingReset]=useState(false);
   const [error,setError]=useState('');const [notice,setNotice]=useState('');
@@ -30,6 +30,7 @@ export const SecureClientPortalModal:React.FC<SecureClientPortalModalProps>=({is
       if(account.account_status!=='active')throw new Error(account.account_status==='suspended'?'This account is suspended. Please contact the firm.':'Your account is awaiting activation by the firm.');
       const rows=await loadClientPortalMatters(userId);
       setProfile(account);setMatters(rows);setActiveMatterId(rows[0]?.reference||'');setActiveTab('matters');
+      setProfilePhotoUrl(account.avatar_path ? requireSupabase().storage.from('client-profile-photos').getPublicUrl(account.avatar_path).data.publicUrl : '');
     }catch(err){setProfile(null);setMatters([]);setError(err instanceof Error?err.message:'Unable to load your client account.');}
     finally{setLoading(false);}
   },[]);
@@ -63,6 +64,27 @@ export const SecureClientPortalModal:React.FC<SecureClientPortalModalProps>=({is
     if(resetError)throw resetError;setNotice('If an account exists for this email, a password-reset link has been sent.');
   }catch(err){setError(err instanceof Error?err.message:'Unable to send the password-reset email.');}finally{setSendingReset(false);}};
 
+  const handleProfilePhotoUpload=async(file:File|null)=>{
+    if(!profile||!file)return;
+    setError('');setNotice('');
+    if(file.size>5*1024*1024){setError('Profile photo must be 5 MB or smaller.');return;}
+    if(!['image/jpeg','image/png','image/webp'].includes(file.type)){setError('Choose a JPG, PNG or WebP image.');return;}
+    setPhotoBusy(true);
+    try{
+      const client=requireSupabase();
+      const ext=file.type==='image/png'?'png':file.type==='image/webp'?'webp':'jpg';
+      const path=profile.id+'/'+crypto.randomUUID()+'.'+ext;
+      const {error:uploadError}=await client.storage.from('client-profile-photos').upload(path,file,{contentType:file.type,upsert:false});
+      if(uploadError)throw uploadError;
+      const {error:updateError}=await client.from('profiles').update({avatar_path:path}).eq('id',profile.id);
+      if(updateError){await client.storage.from('client-profile-photos').remove([path]);throw updateError;}
+      setProfile({...profile,avatar_path:path});
+      setProfilePhotoUrl(client.storage.from('client-profile-photos').getPublicUrl(path).data.publicUrl);
+      setNotice('Your profile photo has been updated.');
+    }catch(err){setError(err instanceof Error?err.message:'Unable to upload your profile photo.');}
+    finally{setPhotoBusy(false);}
+  };
+
   const handleSignOut=async()=>{setSubmitting(true);try{await signOutPortal();setProfile(null);setMatters([]);setPassword('');}catch(err){setError(err instanceof Error?err.message:'Unable to sign out.');}finally{setSubmitting(false);}};
   const openDocument=async(storagePath:string,name:string)=>{try{const url=await getClientMatterDocumentUrl(storagePath);window.open(url,'_blank','noopener,noreferrer');}
     catch(err){setError(err instanceof Error?err.message:`Unable to open ${name}.`);}};
@@ -86,7 +108,7 @@ export const SecureClientPortalModal:React.FC<SecureClientPortalModalProps>=({is
             </nav>
           </aside>
           <div className="min-w-0 flex-1 space-y-6">
-          <div id="client-overview" className="scroll-mt-4 flex flex-wrap items-end justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#C5A880]">Your legal matters</p><h3 className="mt-1 font-serif text-2xl text-[#E8EDF5]">Welcome, {profile.full_name||'Client'}</h3><p className="mt-1 text-sm text-[#93A2B8]">View case progress, important dates and documents shared by the firm.</p></div><button type="button" onClick={()=>profile&&void loadWorkspace(profile.id)} className={secondary}><RefreshCw size={14}/> Refresh</button></div>
+          <div id="client-overview" className="scroll-mt-4 flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-4"><div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#C5A880]/40 bg-[#141D2D] text-xl font-semibold text-[#C5A880]">{profilePhotoUrl?<img src={profilePhotoUrl} alt="Your profile" className="h-full w-full object-cover"/>:(profile.full_name||'C').split(/\\s+/).slice(0,2).map(part=>part[0]).join('').toUpperCase()}</div><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-[#C5A880]">Your legal matters</p><h3 className="mt-1 font-serif text-2xl text-[#E8EDF5]">Welcome, {profile.full_name||'Client'}</h3><p className="mt-1 text-sm text-[#93A2B8]">View case progress, important dates and documents shared by the firm.</p><label className="mt-2 inline-flex cursor-pointer items-center gap-2 text-xs font-medium text-[#C5A880] hover:underline">{photoBusy?'Uploading photo…':'📷 Change profile photo'}<input type="file" accept="image/jpeg,image/png,image/webp" disabled={photoBusy} className="hidden" onChange={e=>{void handleProfilePhotoUpload(e.target.files?.[0]||null);e.currentTarget.value='';}}/></label><p className="mt-1 text-[10px] text-[#7F8DA3]">JPG, PNG or WebP · Maximum 5 MB</p></div></div><button type="button" onClick={()=>profile&&void loadWorkspace(profile.id)} className={secondary}><RefreshCw size={14}/> Refresh</button></div>
           <div className="grid gap-4 sm:grid-cols-3"><div className="rounded-xl border border-[#29364A] bg-[#111B2A] p-5"><p className="text-xs text-[#93A2B8]">Your matters</p><p className="mt-2 text-3xl font-semibold text-[#E8EDF5]">{matters.length}</p></div><div className="rounded-xl border border-[#29364A] bg-[#111B2A] p-5"><p className="text-xs text-[#93A2B8]">Upcoming hearings</p><p className="mt-2 text-3xl font-semibold text-[#E8EDF5]">{matters.filter(m=>m.nextHearingDate&&m.nextHearingDate!=='Not scheduled').length}</p></div><div className="rounded-xl border border-[#29364A] bg-[#111B2A] p-5"><p className="text-xs text-[#93A2B8]">Account status</p><p className="mt-2 text-lg font-semibold text-emerald-300">Active</p></div></div>
           {matters.length===0?<div id="client-matters" className="scroll-mt-4 space-y-4">
             <div className="rounded-xl border border-dashed border-[#3A4960] bg-[#111B2A]/70 p-6 text-center sm:p-8"><FileText size={30} className="mx-auto text-[#C5A880]"/><h4 className="mt-3 font-semibold text-[#E8EDF5]">Your matter workspace is ready</h4><p className="mx-auto mt-1 max-w-xl text-sm leading-6 text-[#A8B5C8]">No matters have been assigned to your account yet. When the firm opens a matter for you, its reference, assigned advocate, progress, hearing dates and shared documents will appear here.</p></div>
