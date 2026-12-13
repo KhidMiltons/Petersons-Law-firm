@@ -4,6 +4,7 @@ import type { ClientMatter } from '../data/firmData';
 import { getClientMatterDocumentUrl, loadClientPortalMatters } from '../lib/client-portal';
 import { signInWithEmail, registerClient, getPortalProfile, signOutPortal, onPortalAuthStateChange, type PortalProfile } from '../lib/auth';
 import { requireSupabase } from '../lib/supabase';
+import { ClientServiceRequestPanel } from './ClientServiceRequestPanel';
 
 interface SecureClientPortalModalProps { isOpen: boolean; onClose: () => void; }
 const field='mt-1 w-full rounded-xl border border-[#344054] bg-[#111B2A] px-3.5 py-3 text-sm text-[#E8EDF5] placeholder:text-[#7F8DA3] outline-none focus:border-[#C5A880] focus:ring-2 focus:ring-[#C5A880]/20';
@@ -114,6 +115,7 @@ export const SecureClientPortalModal:React.FC<SecureClientPortalModalProps>=({is
             <button disabled={submitting} className={primary+' w-full'}>{submitting?'Signing in…':'Sign in securely'}</button>
           </form><div className="mt-4 flex flex-wrap items-center justify-between gap-3"><button type="button" onClick={()=>void handleForgotPassword()} disabled={sendingReset} className="text-xs font-medium text-[#C5A880] hover:underline">{sendingReset?'Sending…':'Forgot password?'}</button><button type="button" onClick={()=>{setIsRegistering(true);setError('');setNotice('');}} className="text-xs font-medium text-[#C5A880] hover:underline">Create a client account</button></div></>}
         </div>}
+        {profile&&<ClientServiceRequestPanel clientId={profile.id}/>}
       </main>
     </section>
   </div>;
