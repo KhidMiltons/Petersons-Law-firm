@@ -31,8 +31,23 @@ export const AdvocatePublicProfileEditor: React.FC<{ advocateId:string; fullName
       <label className={label+' sm:col-span-2'}>Practice areas (comma-separated)<input className={field} value={form.specialties} onChange={e=>setForm({...form,specialties:e.target.value})}/></label>
       <label className={label}>Roll number<input className={field} value={form.roll_number} onChange={e=>setForm({...form,roll_number:e.target.value})}/></label>
       <label className={label}>Availability<select className={field} value={form.availability_status} onChange={e=>setForm({...form,availability_status:e.target.value})}><option>In Chambers</option><option>Available</option><option>Limited Availability</option></select></label>
-      <label className={label+' sm:col-span-2'}>Profile photo (JPG, PNG, WebP · max 5 MB)<input className="mt-2 block w-full text-xs text-slate-400" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setPhoto(e.target.files?.[0]||null)}/></label>
-      {row?.photo_url&&<div className="sm:col-span-2 flex items-center gap-3"><img src={row.photo_url} alt="Your public profile" className="h-16 w-16 rounded-xl object-cover"/><span className="text-xs text-slate-400">Current public photo</span></div>}
+      <div className="sm:col-span-2 rounded-xl border border-[#C5A880]/25 bg-[#111B2A] p-4">
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-full border-2 border-[#C5A880]/60 bg-[#0B111C] text-2xl font-semibold text-[#C5A880]">
+            {photo ? <img src={URL.createObjectURL(photo)} alt="Selected profile preview" className="h-full w-full object-cover"/> : row?.photo_url ? <img src={row.photo_url} alt="Current advocate profile" className="h-full w-full object-cover"/> : (fullName||'A').split(/\\s+/).slice(0,2).map(part=>part[0]).join('').toUpperCase()}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-white">Upload profile picture</p>
+            <p className="mt-1 text-xs leading-5 text-slate-400">Choose a clear professional headshot. JPG, PNG or WebP · maximum 5 MB.</p>
+            <div className="mt-3 flex flex-wrap items-center gap-3">
+              <label htmlFor="advocate-public-profile-photo" className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-[#C5A880] px-3 py-2 text-xs font-semibold text-[#080B11] hover:bg-[#d7bd98]"><Camera size={14}/> {photo?'Choose another picture':'Choose profile picture'}</label>
+              <input id="advocate-public-profile-photo" className="sr-only" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>setPhoto(e.target.files?.[0]||null)}/>
+              {photo&&<span className="max-w-full truncate text-xs text-[#E4C999]">{photo.name}</span>}
+            </div>
+          </div>
+        </div>
+        <p className="mt-3 text-[11px] text-slate-500">{row?.photo_url?'Your current picture is shown above.':'No profile picture has been uploaded yet.'} After choosing a picture, click “Save website profile” below to upload it.</p>
+      </div>
       <div className="sm:col-span-2 flex flex-wrap items-center gap-3"><button disabled={busy} className="inline-flex items-center gap-2 rounded-xl bg-[#C5A880] px-4 py-2.5 text-sm font-semibold text-[#080B11] disabled:opacity-50"><Save size={15}/>{busy?'Saving…':'Save website profile'}</button><span className="text-xs text-slate-400">{row?.profile_review_status==='approved'?'Published profile':'Publication is subject to firm approval'}</span></div>
     </form>
   </section>;
