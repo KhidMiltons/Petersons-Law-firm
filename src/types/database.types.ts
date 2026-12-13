@@ -645,6 +645,9 @@ export type Database = {
       profiles: {
         Row: {
           account_status: string
+          application_review_note: string | null
+          application_reviewed_at: string | null
+          application_reviewed_by: string | null
           avatar_path: string | null
           contact_role: string
           created_at: string
@@ -653,12 +656,17 @@ export type Database = {
           id: string
           organization_name: string
           phone: string | null
+          professional_registration_number: string
+          requested_role: string
           role: string
           updated_at: string
         }
         ComputedFields: never
         Insert: {
           account_status?: string
+          application_review_note?: string | null
+          application_reviewed_at?: string | null
+          application_reviewed_by?: string | null
           avatar_path?: string | null
           contact_role?: string
           created_at?: string
@@ -667,11 +675,16 @@ export type Database = {
           id: string
           organization_name?: string
           phone?: string | null
+          professional_registration_number?: string
+          requested_role?: string
           role?: string
           updated_at?: string
         }
         Update: {
           account_status?: string
+          application_review_note?: string | null
+          application_reviewed_at?: string | null
+          application_reviewed_by?: string | null
           avatar_path?: string | null
           contact_role?: string
           created_at?: string
@@ -680,10 +693,20 @@ export type Database = {
           id?: string
           organization_name?: string
           phone?: string | null
+          professional_registration_number?: string
+          requested_role?: string
           role?: string
           updated_at?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "profiles_application_reviewed_by_fkey"
+            columns: ["application_reviewed_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
