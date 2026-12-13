@@ -30,7 +30,7 @@ export const SecureClientPortalModal:React.FC<SecureClientPortalModalProps>=({is
       if(account.account_status!=='active')throw new Error(account.account_status==='suspended'?'This account is suspended. Please contact the firm.':'Your account is awaiting activation by the firm.');
       const rows=await loadClientPortalMatters(userId);
       setProfile(account);setMatters(rows);setActiveMatterId(rows[0]?.reference||'');setActiveTab('matters');
-      setProfilePhotoUrl(account.avatar_path ? requireSupabase().storage.from('client-profile-photos').getPublicUrl(account.avatar_path).data.publicUrl : '');
+      if(account.avatar_path){const {data:photoData}=await requireSupabase().storage.from('client-profile-photos').createSignedUrl(account.avatar_path,3600);setProfilePhotoUrl(photoData?.signedUrl||'');}else setProfilePhotoUrl('');
     }catch(err){setProfile(null);setMatters([]);setError(err instanceof Error?err.message:'Unable to load your client account.');}
     finally{setLoading(false);}
   },[]);
@@ -79,7 +79,7 @@ export const SecureClientPortalModal:React.FC<SecureClientPortalModalProps>=({is
       const {error:updateError}=await client.from('profiles').update({avatar_path:path}).eq('id',profile.id);
       if(updateError){await client.storage.from('client-profile-photos').remove([path]);throw updateError;}
       setProfile({...profile,avatar_path:path});
-      setProfilePhotoUrl(client.storage.from('client-profile-photos').getPublicUrl(path).data.publicUrl);
+      const {data:photoData,error:photoUrlError}=await client.storage.from('client-profile-photos').createSignedUrl(path,3600);if(photoUrlError)throw photoUrlError;setProfilePhotoUrl(photoData.signedUrl);
       setNotice('Your profile photo has been updated.');
     }catch(err){setError(err instanceof Error?err.message:'Unable to upload your profile photo.');}
     finally{setPhotoBusy(false);}
