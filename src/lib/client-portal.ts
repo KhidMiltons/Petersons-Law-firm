@@ -56,7 +56,7 @@ export async function loadClientPortalMatters(userId: string): Promise<ClientMat
 
   const [documentsResult, updatesResult, messagesResult, advocatesResult] = await Promise.all([
     client.from('matter_documents').select('*').eq('client_visible', true).in('matter_id', matterIds).order('created_at', { ascending: false }),
-    client.from('matter_updates').select('*').in('matter_id', matterIds).order('created_at', { ascending: true }),
+    client.from('matter_updates').select('*').eq('visibility', 'client').in('matter_id', matterIds).order('created_at', { ascending: true }),
     client.from('matter_messages').select('*').in('matter_id', matterIds).order('created_at', { ascending: true }),
     advocateIds.length
       ? client.from('advocate_public_profiles').select('owner_uid,name,title,role_title').in('owner_uid', advocateIds)
