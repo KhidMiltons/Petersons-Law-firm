@@ -123,9 +123,14 @@ export const AdvocatesTeam: React.FC<AdvocatesTeamProps> = ({ onOpenConsultation
 
       {activeAdvocate && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/85 p-4 backdrop-blur-md">
         <section role="dialog" aria-modal="true" className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[#C5A880]/30 bg-[#0D131F] text-[#B2BDCE] shadow-2xl">
-          <header className="flex items-center justify-between border-b border-[#222E46] bg-[#121927] p-5">
-            <div><p className="text-xs uppercase tracking-widest text-[#C5A880]">{activeAdvocate.roll_number || 'Petersons Advocates'}</p><h3 className="mt-1 font-cinzel text-xl text-white">{activeAdvocate.name}</h3><p className="text-xs text-[#8C98AE]">{activeAdvocate.role_title || activeAdvocate.title}</p></div>
-            <button type="button" onClick={() => setActiveAdvocate(null)} aria-label="Close advocate profile" className="rounded-lg p-2 hover:bg-[#1C263A]"><X size={19}/></button>
+          <header className="flex items-center justify-between gap-4 border-b border-[#222E46] bg-[#121927] p-5">
+            <div className="flex min-w-0 items-center gap-4">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#C5A880]/40 bg-[#141D2D] font-cinzel text-lg font-bold text-[#C5A880]">
+                {activeAdvocate.photo_url ? <img src={activeAdvocate.photo_url} alt={activeAdvocate.name} className="h-full w-full object-cover" onError={(event)=>{event.currentTarget.style.display='none';}}/> : initials(activeAdvocate.name)}
+              </div>
+              <div className="min-w-0"><p className="text-xs uppercase tracking-widest text-[#C5A880]">{activeAdvocate.roll_number || 'Petersons Advocates'}</p><h3 className="mt-1 font-cinzel text-xl text-white">{activeAdvocate.name}</h3><p className="text-xs text-[#8C98AE]">{activeAdvocate.role_title || activeAdvocate.title}</p></div>
+            </div>
+            <button type="button" onClick={() => setActiveAdvocate(null)} aria-label="Close advocate profile" className="shrink-0 rounded-lg p-2 hover:bg-[#1C263A]"><X size={19}/></button>
           </header>
           <div className="space-y-5 overflow-y-auto p-6 text-sm leading-relaxed">
             <p>{activeAdvocate.bio || 'Professional profile details will be updated by this advocate.'}</p>
