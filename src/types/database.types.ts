@@ -652,6 +652,7 @@ export type Database = {
           contact_role: string
           created_at: string
           email: string | null
+          email_verified: boolean
           full_name: string
           id: string
           organization_name: string
@@ -671,6 +672,7 @@ export type Database = {
           contact_role?: string
           created_at?: string
           email?: string | null
+          email_verified?: boolean
           full_name?: string
           id: string
           organization_name?: string
@@ -689,6 +691,7 @@ export type Database = {
           contact_role?: string
           created_at?: string
           email?: string | null
+          email_verified?: boolean
           full_name?: string
           id?: string
           organization_name?: string
