@@ -146,7 +146,7 @@ export const SupabaseAdvocatePortalModal: React.FC<SupabaseAdvocatePortalModalPr
       if (data.session) await requireSupabase().auth.signOut();
       setPassword('');
       setIsRegistering(false);
-      setNotice('Your advocate application has been submitted. Your account will remain pending until the firm administrator verifies and approves it.');
+      setNotice('Your advocate application has been submitted. Please verify your email using the link sent to your inbox. The firm administrator will review your application before granting portal access.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to submit your advocate application.');
     } finally {
