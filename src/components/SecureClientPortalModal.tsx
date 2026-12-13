@@ -261,7 +261,7 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
       if (data.session) await signOutPortal();
       setPassword('');
       setIsRegistering(false);
-      setResetNotice('Your registration has been received. Your account is pending administrator approval. We will enable Client Portal access after the firm approves your application.');
+      setResetNotice('Your registration has been received. Please verify your email using the link sent to your inbox. Your account will remain pending until the firm administrator approves it.');
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'We could not submit your registration. Please try again.');
     } finally {
