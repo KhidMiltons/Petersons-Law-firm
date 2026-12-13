@@ -11,6 +11,9 @@ type ProfileRow = {
   full_name: string;
   role: 'client' | 'advocate' | 'admin';
   account_status: string;
+  requested_role: 'client' | 'advocate';
+  phone?: string | null;
+  professional_registration_number?: string;
 };
 
 type MatterRow = {
@@ -119,7 +122,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
 
       setProfile(account as ProfileRow);
       const [profileResult, matterResult] = await Promise.all([
-        client.from('profiles').select('id,email,full_name,role,account_status').order('full_name'),
+        client.from('profiles').select('id,email,full_name,role,account_status,requested_role,phone,professional_registration_number').order('full_name'),
         client.from('matters').select('id,reference,title,description,status,forum,cts_number,next_hearing_at,opened_at,client_id,assigned_advocate_id').order('updated_at', { ascending: false }),
       ]);
       if (profileResult.error) throw profileResult.error;
@@ -203,6 +206,35 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
       setPassword('');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to sign out.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleReviewApplication = async (applicant: ProfileRow, approve: boolean) => {
+    if (!profile || applicant.account_status !== 'pending') return;
+    setSubmitting(true);
+    setError('');
+    setNotice('');
+    try {
+      const client = requireSupabase();
+      const { data: { user }, error: userError } = await client.auth.getUser();
+      if (userError) throw userError;
+      if (!user) throw new Error('Your administrator session has expired. Please sign in again.');
+      const { error: reviewError } = await client.from('profiles').update({
+        role: approve ? applicant.requested_role : applicant.role,
+        account_status: approve ? 'active' : 'suspended',
+        application_reviewed_at: new Date().toISOString(),
+        application_reviewed_by: user.id,
+        application_review_note: approve ? 'Approved by firm administrator.' : 'Application declined by firm administrator.',
+      }).eq('id', applicant.id).eq('account_status', 'pending');
+      if (reviewError) throw reviewError;
+      setNotice(approve
+        ? `${applicant.full_name || applicant.email || 'Applicant'} approved as ${applicant.requested_role}.`
+        : `Application for ${applicant.full_name || applicant.email || 'applicant'} declined.`);
+      await loadAdminWorkspace();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Unable to review this application.');
     } finally {
       setSubmitting(false);
     }
@@ -381,6 +413,34 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
             <div className="flex min-h-48 items-center justify-center gap-3 text-sm text-slate-400"><RefreshCw size={18} className="animate-spin" /> Verifying administrator access…</div>
           ) : profile ? (
             <div className="space-y-6">
+              <section className="rounded-xl border border-[#c5a880]/25 bg-white/[0.035] p-4 sm:p-5">
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-medium">Account applications</h3>
+                    <p className="mt-1 text-xs text-slate-400">Review new client and advocate registrations before granting portal access.</p>
+                  </div>
+                  <span className="rounded-full bg-amber-500/10 px-3 py-1 text-xs text-amber-200">{profiles.filter((item) => item.account_status === 'pending').length} pending</span>
+                </div>
+                {profiles.filter((item) => item.account_status === 'pending').length ? (
+                  <div className="space-y-3">
+                    {profiles.filter((item) => item.account_status === 'pending').map((applicant) => (
+                      <div key={applicant.id} className="flex flex-col gap-3 rounded-lg border border-white/10 bg-black/10 p-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="min-w-0">
+                          <p className="font-medium text-white">{applicant.full_name || 'Name not provided'}</p>
+                          <p className="break-all text-xs text-slate-400">{applicant.email || 'No email'} · {applicant.requested_role === 'advocate' ? 'Advocate applicant' : 'Client applicant'}</p>
+                          {applicant.phone && <p className="mt-1 text-xs text-slate-500">Phone: {applicant.phone}</p>}
+                          {applicant.requested_role === 'advocate' && applicant.professional_registration_number && <p className="mt-1 text-xs text-slate-500">LSK / practising certificate: {applicant.professional_registration_number}</p>}
+                        </div>
+                        <div className="flex shrink-0 gap-2">
+                          <button type="button" disabled={submitting} onClick={() => void handleReviewApplication(applicant, true)} className="rounded-lg bg-[#c5a880] px-3 py-2 text-xs font-semibold text-[#111827] disabled:opacity-50">Approve</button>
+                          <button type="button" disabled={submitting} onClick={() => void handleReviewApplication(applicant, false)} className="rounded-lg border border-rose-400/30 px-3 py-2 text-xs text-rose-200 disabled:opacity-50">Decline</button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : <p className="rounded-lg bg-black/10 px-4 py-5 text-sm text-slate-400">There are no pending account applications.</p>}
+              </section>
+
               <div className="grid gap-4 sm:grid-cols-3">
                 <div className="rounded-xl bg-white/[0.04] p-5"><p className="text-xs uppercase tracking-widest text-slate-400">Total matters</p><p className="mt-2 text-3xl font-semibold text-[#d6bd98]">{matters.length}</p></div>
                 <div className="rounded-xl bg-white/[0.04] p-5"><p className="text-xs uppercase tracking-widest text-slate-400">Open matters</p><p className="mt-2 text-3xl font-semibold text-[#d6bd98]">{matters.filter((matter) => !['closed', 'archived'].includes(matter.status)).length}</p></div>
