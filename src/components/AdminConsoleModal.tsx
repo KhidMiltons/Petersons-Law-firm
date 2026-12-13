@@ -61,7 +61,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
   const [updates, setUpdates] = useState<UpdateRow[]>([]);
   const [matterProposals, setMatterProposals] = useState<MatterProposalRow[]>([]);
   const [certificates, setCertificates] = useState<CertificateRow[]>([]);
-  const [managementTab, setManagementTab] = useState<'clients' | 'advocates'>('clients');
+  const [managementTab, setManagementTab] = useState<'clients' | 'advocates' | 'admins'>('clients');
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -86,6 +86,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
   );
   const clients = useMemo(() => profiles.filter((item) => item.role === 'client' && item.account_status === 'active'), [profiles]);
   const advocates = useMemo(() => profiles.filter((item) => item.role === 'advocate' && item.account_status === 'active'), [profiles]);
+  const administrators = useMemo(() => profiles.filter((item) => item.role === 'admin' && item.account_status === 'active'), [profiles]);
 
   const loadAdminWorkspace = useCallback(async () => {
     const client = requireSupabase();
@@ -520,17 +521,18 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
 
               <section id="admin-people" className="scroll-mt-4 rounded-xl border border-white/10 bg-[#0E1624] p-4 sm:p-5">
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                  <div><h3 className="font-semibold text-white">People and professional records</h3><p className="mt-1 text-xs text-slate-500">Client accounts and advocate records are managed separately.</p></div>
+                  <div><h3 className="font-semibold text-white">People and professional records</h3><p className="mt-1 text-xs text-slate-500">Client, advocate and administrator accounts are displayed in separate sections.</p></div>
                   <div className="flex gap-2">
-                    <button type="button" onClick={() => setManagementTab('clients')} className={'rounded-lg px-3 py-2 text-xs font-semibold ' + (managementTab === 'clients' ? 'bg-[#c5a880] text-[#111827]' : 'border border-white/10 text-slate-300')}>Clients ({clients.length})</button>
-                    <button type="button" onClick={() => setManagementTab('advocates')} className={'rounded-lg px-3 py-2 text-xs font-semibold ' + (managementTab === 'advocates' ? 'bg-[#c5a880] text-[#111827]' : 'border border-white/10 text-slate-300')}>Advocates ({advocates.length})</button>
+                    <button type="button" onClick={() => setManagementTab('clients')} className={'rounded-lg px-3 py-2 text-xs font-semibold ' + (managementTab === 'clients' ? 'bg-[#c5a880] text-[#111827]' : 'border border-white/10 text-slate-300')}>👥 Clients ({clients.length})</button>
+                    <button type="button" onClick={() => setManagementTab('advocates')} className={'rounded-lg px-3 py-2 text-xs font-semibold ' + (managementTab === 'advocates' ? 'bg-[#c5a880] text-[#111827]' : 'border border-white/10 text-slate-300')}>⚖️ Advocates ({advocates.length})</button>
+                    <button type="button" onClick={() => setManagementTab('admins')} className={'rounded-lg px-3 py-2 text-xs font-semibold ' + (managementTab === 'admins' ? 'bg-[#c5a880] text-[#111827]' : 'border border-white/10 text-slate-300')}>🛡️ Admins ({administrators.length})</button>
                   </div>
                 </div>
                 {managementTab === 'clients' ? (
                   <div className="space-y-2">
                     {clients.length ? clients.map((person) => <div key={person.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#111B2A] px-4 py-3"><div><p className="text-sm font-medium text-[#E8EDF5]">{person.full_name || 'Client'}</p><p className="text-xs text-slate-500">{person.email || 'No email'}{person.phone ? ' · ' + person.phone : ''}</p></div><span className="text-xs text-emerald-300">Active client</span></div>) : <p className="py-5 text-sm text-slate-500">No active client accounts yet.</p>}
                   </div>
-                ) : (
+                ) : managementTab === 'advocates' ? (
                   <div className="space-y-5">
                     <div className="space-y-2">
                       {advocates.length ? advocates.map((person) => {
@@ -552,6 +554,19 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
                         return <div key={proposal.id} className="mb-3 rounded-lg border border-white/10 p-3"><div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-sm font-semibold text-[#E8EDF5]">{proposal.title}</p><p className="text-xs text-slate-500">Submitted by {advocate?.full_name || 'Advocate'} · {new Date(proposal.created_at).toLocaleDateString('en-KE')}</p><p className="mt-2 text-xs text-slate-300">Client: {proposal.client_name} · {proposal.client_email}</p><p className={'mt-1 text-xs ' + (matchedClient ? 'text-emerald-300' : 'text-amber-700')}>{matchedClient ? 'Matching active client account found' : 'No matching active client account — approval unavailable'}</p>{proposal.description && <p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-slate-500">{proposal.description}</p>}</div><div className="flex gap-2"><button type="button" disabled={submitting || !matchedClient} onClick={() => void handleReviewMatterProposal(proposal,true)} className="rounded-lg bg-[#c5a880] px-3 py-2 text-xs font-semibold text-[#111827] disabled:opacity-50">Approve &amp; add</button><button type="button" disabled={submitting} onClick={() => void handleReviewMatterProposal(proposal,false)} className="rounded-lg border border-rose-200 px-3 py-2 text-xs text-rose-700 disabled:opacity-50">Decline</button></div></div></div>;
                       }) : <p className="text-sm text-slate-500">No proposed matters are awaiting approval.</p>}
                     </div>
+                  </div>
+                ) : (
+                  <div id="admin-admins" className="space-y-3">
+                    <div className="rounded-lg border border-[#c5a880]/20 bg-[#111B2A] p-4">
+                      <h4 className="font-medium text-white">🛡️ Administrator accounts</h4>
+                      <p className="mt-1 text-xs leading-5 text-slate-400">This section is separate from client and advocate accounts. Administrator access is restricted and is not granted through public registration.</p>
+                    </div>
+                    {administrators.length ? administrators.map((person) => (
+                      <div key={person.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#111B2A] px-4 py-3">
+                        <div><p className="text-sm font-medium text-[#E8EDF5]">{person.full_name || 'Administrator'}</p><p className="text-xs text-slate-500">{person.email || 'No email'}{person.phone ? ' · ' + person.phone : ''}</p></div>
+                        <span className="text-xs text-emerald-300">Active administrator</span>
+                      </div>
+                    )) : <p className="py-5 text-sm text-slate-500">No active administrator accounts found.</p>}
                   </div>
                 )}
               </section>
