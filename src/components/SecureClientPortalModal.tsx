@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { ClientMatter, MatterDocument, MatterChronologyStep } from '../data/firmData';
 import { getClientMatterDocumentUrl, loadClientPortalMatters } from '../lib/client-portal';
-import { signInWithEmail, getPortalProfile, signOutPortal, onPortalAuthStateChange, type PortalProfile } from '../lib/auth';
+import { signInWithEmail, registerClient, getPortalProfile, signOutPortal, onPortalAuthStateChange, type PortalProfile } from '../lib/auth';
 import { requireSupabase } from '../lib/supabase';
 import { useLanguage } from '../context/LanguageContext';
 import { DocumentPreviewModal } from './DocumentPreviewModal';
@@ -57,6 +57,11 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
   const [sessionUserId, setSessionUserId] = useState<string | null>(null);
   const [email, setEmail] = useState<string>('');
   const [password, setPassword] = useState<string>('');
+  const [isRegistering, setIsRegistering] = useState(false);
+  const [registrationName, setRegistrationName] = useState('');
+  const [registrationPhone, setRegistrationPhone] = useState('');
+  const [registrationOrganization, setRegistrationOrganization] = useState('');
+  const [registrationContactRole, setRegistrationContactRole] = useState('');
   const [isVerifying, setIsVerifying] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [resetNotice, setResetNotice] = useState<string | null>(null);
@@ -227,6 +232,38 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
       setPassword('');
     } catch (error) {
       setAuthError(error instanceof Error ? error.message : 'Unable to sign in. Please check your details and try again.');
+    } finally {
+      setIsVerifying(false);
+      setVerificationStep('');
+    }
+  };
+
+  const handleClientRegistration = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setAuthError(null);
+    setResetNotice(null);
+    if (!registrationName.trim() || !email.trim() || password.length < 8) {
+      setAuthError('Enter your full name, email and a password of at least 8 characters.');
+      return;
+    }
+    setIsVerifying(true);
+    setVerificationStep('Submitting your registration securely…');
+    try {
+      const { data, error } = await registerClient({
+        email,
+        password,
+        fullName: registrationName,
+        phone: registrationPhone,
+        organizationName: registrationOrganization,
+        contactRole: registrationContactRole,
+      });
+      if (error) throw error;
+      if (data.session) await signOutPortal();
+      setPassword('');
+      setIsRegistering(false);
+      setResetNotice('Your registration has been received. Your account is pending administrator approval. We will enable Client Portal access after the firm approves your application.');
+    } catch (error) {
+      setAuthError(error instanceof Error ? error.message : 'We could not submit your registration. Please try again.');
     } finally {
       setIsVerifying(false);
       setVerificationStep('');
@@ -453,6 +490,20 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
                 </span>
               </div>
 
+              {isRegistering ? (
+                <form onSubmit={handleClientRegistration} className="space-y-4 pt-2">
+                  {authError && <div role="alert" className="p-3 bg-red-950/40 border border-red-500/40 rounded-xl text-red-200 text-xs">{authError}</div>}
+                  <label className="block text-xs font-medium text-[#BAC5D6]">Full name<input required value={registrationName} onChange={(e) => setRegistrationName(e.target.value)} className="mt-1 w-full bg-[#111724] border border-[#303B50] rounded-lg px-4 py-3 text-sm text-white" /></label>
+                  <label className="block text-xs font-medium text-[#BAC5D6]">Email address<input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className="mt-1 w-full bg-[#111724] border border-[#303B50] rounded-lg px-4 py-3 text-sm text-white" /></label>
+                  <label className="block text-xs font-medium text-[#BAC5D6]">Phone number<input type="tel" value={registrationPhone} onChange={(e) => setRegistrationPhone(e.target.value)} className="mt-1 w-full bg-[#111724] border border-[#303B50] rounded-lg px-4 py-3 text-sm text-white" /></label>
+                  <label className="block text-xs font-medium text-[#BAC5D6]">Organisation (optional)<input value={registrationOrganization} onChange={(e) => setRegistrationOrganization(e.target.value)} className="mt-1 w-full bg-[#111724] border border-[#303B50] rounded-lg px-4 py-3 text-sm text-white" /></label>
+                  <label className="block text-xs font-medium text-[#BAC5D6]">Your role / position (optional)<input value={registrationContactRole} onChange={(e) => setRegistrationContactRole(e.target.value)} className="mt-1 w-full bg-[#111724] border border-[#303B50] rounded-lg px-4 py-3 text-sm text-white" /></label>
+                  <label className="block text-xs font-medium text-[#BAC5D6]">Create password<input type="password" minLength={8} autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} className="mt-1 w-full bg-[#111724] border border-[#303B50] rounded-lg px-4 py-3 text-sm text-white" /></label>
+                  {isVerifying && <p className="text-xs text-[#E4C999]">{verificationStep}</p>}
+                  <button type="submit" disabled={isVerifying} className="w-full rounded-lg bg-[#D8BC91] px-5 py-3 text-sm font-semibold text-[#171717] disabled:opacity-50">{isVerifying ? 'Submitting…' : 'Submit registration'}</button>
+                  <button type="button" onClick={() => { setIsRegistering(false); setAuthError(null); }} className="w-full rounded-lg border border-white/10 px-5 py-3 text-sm text-slate-300">Back to sign in</button>
+                </form>
+              ) : (
               <form onSubmit={handleAuthenticate} className="space-y-4 pt-2">
                 {resetNotice && (
                   <div role="status" className="p-3 bg-emerald-950/40 border border-emerald-500/30 rounded-xl text-emerald-200 text-xs leading-relaxed flex items-start justify-between gap-3">
@@ -531,7 +582,9 @@ export const SecureClientPortalModal: React.FC<SecureClientPortalModalProps> = (
                 <p className="text-[11px] leading-relaxed text-[#7E8D9F]">
                   If you need help accessing your account, please contact Petersons Advocates.
                 </p>
+                <button type="button" onClick={() => { setIsRegistering(true); setAuthError(null); setResetNotice(null); }} className="w-full rounded-lg border border-[#C5A880]/50 px-5 py-3 text-sm font-semibold text-[#E4C999] hover:bg-[#C5A880]/10">Create a client account</button>
               </form>
+              )}
             </div>
           ) : (
             /* ================= VIEW 2: AUTHENTICATED PORTAL (DOCUMENTS, TIMELINE, NOTIFICATIONS) ================= */
