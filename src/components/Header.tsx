@@ -440,9 +440,6 @@ export const Header: React.FC<HeaderProps> = ({
                   <Lock className="w-4 h-4 text-[#C5A880] shrink-0" />
                   <span className="truncate whitespace-nowrap">{t('nav.clientPortal')}</span>
                 </span>
-                <span className="text-[10px] font-mono text-white bg-red-600 px-2 py-0.5 rounded-full font-bold whitespace-nowrap shrink-0 animate-pulse">
-                  3 ALERTS
-                </span>
               </button>
 
               {/* Legal Memo Draft Tool inside Drawer */}
