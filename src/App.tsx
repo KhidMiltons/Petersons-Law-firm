@@ -18,7 +18,6 @@ import { FAQ } from './components/FAQ';
 import { ClientTestimonials } from './components/ClientTestimonials';
 import { Footer } from './components/Footer';
 import { ConsultationModal } from './components/ConsultationModal';
-import { ClientVaultModal } from './components/ClientVaultModal';
 import { SecureClientPortalModal } from './components/SecureClientPortalModal';
 import { SearchIndexModal } from './components/SearchIndexModal';
 import { LegalMemoDraftModal } from './components/LegalMemoDraftModal';
@@ -29,7 +28,6 @@ import { PasswordRecoveryPage } from './components/PasswordRecoveryPage';
 
 export default function App() {
   const [isConsultationOpen, setIsConsultationOpen] = useState(false);
-  const [isVaultOpen, setIsVaultOpen] = useState(false);
   const [isClientPortalOpen, setIsClientPortalOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isMemoDraftOpen, setIsMemoDraftOpen] = useState(false);
@@ -158,7 +156,7 @@ export default function App() {
         {/* Top Bar Navigation */}
       <Header
         onOpenConsultation={() => handleOpenConsultation()}
-        onOpenVault={() => setIsVaultOpen(true)}
+        onOpenVault={() => setIsClientPortalOpen(true)}
         onOpenPortal={() => {
           setIsClientPortalOpen(true);
           setSubItem({
@@ -189,7 +187,7 @@ export default function App() {
         {/* Hero Section with High-Impact Imagery & Proof Strip */}
         <HeroSection
           onOpenConsultation={() => handleOpenConsultation()}
-          onOpenVault={() => setIsVaultOpen(true)}
+          onOpenVault={() => setIsClientPortalOpen(true)}
         />
 
         {/* Chambers Leadership & Senior Counsel Milton Angwenyi, SC */}
@@ -293,7 +291,7 @@ export default function App() {
       {/* Chambers Quiet Footer */}
       <Footer
         onOpenConsultation={() => handleOpenConsultation()}
-        onOpenVault={() => setIsVaultOpen(true)}
+        onOpenVault={() => setIsClientPortalOpen(true)}
         onOpenMemoDraft={() => {
           setMemoInitialTopic('');
           setIsMemoDraftOpen(true);
@@ -310,23 +308,12 @@ export default function App() {
         initialAdvocate={consultationParams.advocate}
       />
 
-      {/* Chambers Client Docket & E-Filing Vault Modal */}
-      <ClientVaultModal
-        isOpen={isVaultOpen}
-        onClose={() => setIsVaultOpen(false)}
-      />
-
-      {/* Dedicated Secure Client Portal Login Modal with Biometric WebAuthn & Mock Auth Check */}
+      {/* Secure Client Portal */}
       <SecureClientPortalModal
         isOpen={isClientPortalOpen}
         onClose={() => {
           setIsClientPortalOpen(false);
           if (subItem?.type === 'portal') setSubItem(null);
-        }}
-        onOpenFullDashboard={(matter) => {
-          setIsClientPortalOpen(false);
-          if (subItem?.type === 'portal') setSubItem(null);
-          setIsVaultOpen(true);
         }}
       />
 
@@ -347,7 +334,7 @@ export default function App() {
         onOpenConsultation={(practice) => {
           handleOpenConsultation(practice);
         }}
-        onOpenVault={() => setIsVaultOpen(true)}
+        onOpenVault={() => setIsClientPortalOpen(true)}
       />
 
       {/* AI-Assisted Corporate Law Legal Memo Draft Modal */}
