@@ -84,8 +84,9 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
     () => matters.find((matter) => matter.id === selectedMatterId) || null,
     [matters, selectedMatterId]
   );
-  const clients = useMemo(() => profiles.filter((item) => item.role === 'client' && item.account_status === 'active'), [profiles]);
-  const advocates = useMemo(() => profiles.filter((item) => item.role === 'advocate' && item.account_status === 'active'), [profiles]);
+  const clients = useMemo(() => profiles.filter((item) => item.role === 'client'), [profiles]);
+  const activeClients = useMemo(() => clients.filter((item) => item.account_status === 'active'), [clients]);
+  const advocates = useMemo(() => profiles.filter((item) => item.role === 'advocate'), [profiles]);
   const administrators = useMemo(() => profiles.filter((item) => item.role === 'admin' && item.account_status === 'active'), [profiles]);
 
   const loadAdminWorkspace = useCallback(async () => {
@@ -259,6 +260,38 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
     }
   };
 
+  const handleAccountStatusChange = async (person: ProfileRow) => {
+    if (!profile || person.role === 'admin' || person.id === profile.id) return;
+    const deactivate = person.account_status === 'active';
+    const action = deactivate ? 'deactivate' : 'reactivate';
+    const confirmed = window.confirm(
+      deactivate
+        ? `Deactivate ${person.full_name || person.email || 'this account'}? They will lose portal access and their advocate profile will be hidden. Legal matters, documents and audit history will be retained.`
+        : `Reactivate ${person.full_name || person.email || 'this account'}? This restores portal access. The advocate will also be made visible in the public directory.`
+    );
+    if (!confirmed) return;
+    setSubmitting(true); setError(''); setNotice('');
+    try {
+      const client = requireSupabase();
+      const nextStatus = deactivate ? 'suspended' : 'active';
+      const { error: statusError } = await client.from('profiles')
+        .update({ account_status: nextStatus })
+        .eq('id', person.id)
+        .eq('role', person.role);
+      if (statusError) throw statusError;
+      if (person.role === 'advocate') {
+        const { error: directoryError } = await client.from('advocate_public_profiles')
+          .update({ is_public_directory: !deactivate, profile_review_status: 'approved' })
+          .eq('owner_uid', person.id);
+        if (directoryError) throw directoryError;
+      }
+      setNotice(`${person.full_name || person.email || 'Account'} ${deactivate ? 'deactivated' : 'reactivated'}. Legal records have been retained.`);
+      await loadAdminWorkspace();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : `Unable to ${action} this account.`);
+    } finally { setSubmitting(false); }
+  };
+
   const handleReviewCertificate = async (certificate: CertificateRow, approve: boolean) => {
     if (!profile || !['pending','rejected'].includes(certificate.status)) return;
     setSubmitting(true); setError(''); setNotice('');
@@ -279,7 +312,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
     if (!profile || proposal.status !== 'pending') return;
     setSubmitting(true); setError(''); setNotice('');
     try {
-      const clientAccount = clients.find((item) => (item.email || '').toLowerCase() === proposal.client_email.toLowerCase());
+      const clientAccount = activeClients.find((item) => (item.email || '').toLowerCase() === proposal.client_email.toLowerCase());
       if (approve && !clientAccount) throw new Error('No active client account matches this proposed client email. Ask the advocate to use an existing registered client email or register the client first.');
       if (approve && clientAccount) {
         const reference = proposal.proposed_reference.trim() || 'PA/' + new Date().getFullYear() + '/' + Date.now().toString().slice(-6);
@@ -530,7 +563,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
                 </div>
                 {managementTab === 'clients' ? (
                   <div className="space-y-2">
-                    {clients.length ? clients.map((person) => <div key={person.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[#111B2A] px-4 py-3"><div><p className="text-sm font-medium text-[#E8EDF5]">{person.full_name || 'Client'}</p><p className="text-xs text-slate-500">{person.email || 'No email'}{person.phone ? ' · ' + person.phone : ''}</p></div><span className="text-xs text-emerald-300">Active client</span></div>) : <p className="py-5 text-sm text-slate-500">No active client accounts yet.</p>}
+                    {clients.length ? clients.map((person) => <div key={person.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-[#111B2A] px-4 py-3"><div><p className="text-sm font-medium text-[#E8EDF5]">{person.full_name || 'Client'}</p><p className="text-xs text-slate-500">{person.email || 'No email'}{person.phone ? ' · ' + person.phone : ''}</p><p className={'mt-1 text-xs '+(person.account_status==='active'?'text-emerald-300':person.account_status==='suspended'?'text-rose-300':'text-amber-200')}>{person.account_status==='active'?'Active client':person.account_status==='suspended'?'Deactivated':'Pending approval'}</p></div>{person.account_status==='active'||person.account_status==='suspended'?<button type="button" disabled={submitting} onClick={()=>void handleAccountStatusChange(person)} className={'rounded-lg border px-3 py-2 text-xs disabled:opacity-50 '+(person.account_status==='active'?'border-rose-400/30 text-rose-200':'border-emerald-400/30 text-emerald-200')}>{person.account_status==='active'?'Deactivate':'Reactivate'}</button>:null}</div>) : <p className="py-5 text-sm text-slate-500">No client accounts found.</p>}
                   </div>
                 ) : managementTab === 'advocates' ? (
                   <div className="space-y-5">
@@ -538,8 +571,8 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
                       {advocates.length ? advocates.map((person) => {
                         const cert = certificates.find((item) => item.advocate_id === person.id && item.status === 'approved');
                         const days = cert ? Math.ceil((new Date(cert.expiry_date + 'T23:59:59').getTime() - Date.now()) / 86400000) : null;
-                        return <div key={person.id} className="rounded-lg bg-[#111B2A] px-4 py-3"><div className="flex flex-wrap items-center justify-between gap-2"><div><p className="text-sm font-medium text-[#E8EDF5]">{person.full_name || 'Advocate'}</p><p className="text-xs text-slate-500">{person.email || 'No email'}{person.phone ? ' · ' + person.phone : ''}</p><p className="mt-1 text-xs text-slate-500">LSK / registration: {person.professional_registration_number || 'Not recorded'}</p></div><span className={'text-xs ' + (!cert ? 'text-amber-700' : days !== null && days <= 60 ? 'text-amber-700' : 'text-emerald-300')}>{!cert ? 'Certificate not approved' : days !== null && days <= 60 ? 'Renewal due' : 'Certificate approved'}</span></div>{cert && <p className="mt-2 text-xs text-slate-500">Certificate {cert.certificate_year} · expires {new Date(cert.expiry_date + 'T00:00:00').toLocaleDateString('en-KE')}</p>}</div>;
-                      }) : <p className="py-5 text-sm text-slate-500">No active advocate accounts yet.</p>}
+                        return <div key={person.id} className="rounded-lg bg-[#111B2A] px-4 py-3"><div className="flex flex-wrap items-center justify-between gap-3"><div><p className="text-sm font-medium text-[#E8EDF5]">{person.full_name || 'Advocate'}</p><p className="text-xs text-slate-500">{person.email || 'No email'}{person.phone ? ' · ' + person.phone : ''}</p><p className="mt-1 text-xs text-slate-500">LSK / registration: {person.professional_registration_number || 'Not recorded'}</p><p className={'mt-1 text-xs '+(person.account_status==='active'?'text-emerald-300':person.account_status==='suspended'?'text-rose-300':'text-amber-200')}>{person.account_status==='active'?'Active advocate':person.account_status==='suspended'?'Deactivated':'Pending approval'}</p></div><div className="flex flex-wrap items-center gap-2"><span className={'text-xs ' + (!cert ? 'text-amber-700' : days !== null && days <= 60 ? 'text-amber-700' : 'text-emerald-300')}>{!cert ? 'Certificate not approved' : days !== null && days <= 60 ? 'Renewal due' : 'Certificate approved'}</span>{person.account_status==='active'||person.account_status==='suspended'?<button type="button" disabled={submitting} onClick={()=>void handleAccountStatusChange(person)} className={'rounded-lg border px-3 py-2 text-xs disabled:opacity-50 '+(person.account_status==='active'?'border-rose-400/30 text-rose-200':'border-emerald-400/30 text-emerald-200')}>{person.account_status==='active'?'Deactivate':'Reactivate'}</button>:null}</div></div>{cert && <p className="mt-2 text-xs text-slate-500">Certificate {cert.certificate_year} · expires {new Date(cert.expiry_date + 'T00:00:00').toLocaleDateString('en-KE')}</p>}</div>;
+                      }) : <p className="py-5 text-sm text-slate-500">No advocate accounts found.</p>}
                     </div>
                     <div className="border-t border-white/10 pt-4"><h4 className="mb-3 font-medium text-white">Practising certificate approvals</h4>
                       {certificates.filter((item) => item.status === 'pending' || item.status === 'rejected').length ? certificates.filter((item) => item.status === 'pending' || item.status === 'rejected').map((certificate) => {
@@ -550,7 +583,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
                     <div className="border-t border-white/10 pt-4"><h4 className="mb-3 font-medium text-white">Proposed matters awaiting approval</h4>
                       {matterProposals.filter((item) => item.status === 'pending').length ? matterProposals.filter((item) => item.status === 'pending').map((proposal) => {
                         const advocate = profiles.find((item) => item.id === proposal.advocate_id);
-                        const matchedClient = clients.find((item) => (item.email || '').toLowerCase() === proposal.client_email.toLowerCase());
+                        const matchedClient = activeClients.find((item) => (item.email || '').toLowerCase() === proposal.client_email.toLowerCase());
                         return <div key={proposal.id} className="mb-3 rounded-lg border border-white/10 p-3"><div className="flex flex-wrap items-start justify-between gap-2"><div><p className="text-sm font-semibold text-[#E8EDF5]">{proposal.title}</p><p className="text-xs text-slate-500">Submitted by {advocate?.full_name || 'Advocate'} · {new Date(proposal.created_at).toLocaleDateString('en-KE')}</p><p className="mt-2 text-xs text-slate-300">Client: {proposal.client_name} · {proposal.client_email}</p><p className={'mt-1 text-xs ' + (matchedClient ? 'text-emerald-300' : 'text-amber-700')}>{matchedClient ? 'Matching active client account found' : 'No matching active client account — approval unavailable'}</p>{proposal.description && <p className="mt-2 whitespace-pre-wrap text-xs leading-5 text-slate-500">{proposal.description}</p>}</div><div className="flex gap-2"><button type="button" disabled={submitting || !matchedClient} onClick={() => void handleReviewMatterProposal(proposal,true)} className="rounded-lg bg-[#c5a880] px-3 py-2 text-xs font-semibold text-[#111827] disabled:opacity-50">Approve &amp; add</button><button type="button" disabled={submitting} onClick={() => void handleReviewMatterProposal(proposal,false)} className="rounded-lg border border-rose-200 px-3 py-2 text-xs text-rose-700 disabled:opacity-50">Decline</button></div></div></div>;
                       }) : <p className="text-sm text-slate-500">No proposed matters are awaiting approval.</p>}
                     </div>
