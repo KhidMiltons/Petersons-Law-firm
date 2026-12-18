@@ -275,17 +275,6 @@ export const Header: React.FC<HeaderProps> = ({
                   </span>
                 </button>
 
-                {/* Secure File Vault Compact Action (Icon button on lg+, full inside mobile drawer) */}
-                <button
-                  type="button"
-                  onClick={onOpenVault}
-                  className="hidden lg:inline-flex items-center gap-1.5 p-1.5 rounded-lg bg-[#101622] hover:bg-[#162030] border border-[#1E293E] hover:border-[#C5A880]/50 text-xs font-medium text-[#A6B4CD] hover:text-white transition-all whitespace-nowrap shrink-0 cursor-pointer"
-                  title={t('nav.secureFiles')}
-                  aria-label={t('nav.secureFiles')}
-                >
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#C5A880] shrink-0" />
-                </button>
-
                 {/* Legal Memo Draft AI Tool (Icon-only on lg/xl so 1280px never overflows) */}
                 {onOpenMemoDraft && (
                   <button
@@ -299,14 +288,14 @@ export const Header: React.FC<HeaderProps> = ({
                   </button>
                 )}
 
-                {/* Advocate & Admin Portal (Icon-only on lg/xl so 1280px bar remains overflow-free) */}
+                {/* Dedicated Advocate Portal entry in the header */}
                 {onOpenAdvocatePortal && (
                   <button
                     type="button"
                     onClick={onOpenAdvocatePortal}
                     className="hidden lg:inline-flex items-center gap-1.5 p-1.5 rounded-lg bg-[#101622] hover:bg-[#162030] border border-[#C5A880]/40 hover:border-[#C5A880] text-xs font-medium text-[#E4C999] hover:text-white transition-all whitespace-nowrap shrink-0 cursor-pointer"
-                    title={language === 'sw' ? 'Tovuti ya Mawakili na Admin' : 'Advocate & Admin Portal'}
-                    aria-label={language === 'sw' ? 'Tovuti ya Mawakili na Admin' : 'Advocate & Admin Portal'}
+                    title={language === 'sw' ? 'Tovuti ya Wakili' : 'Advocate Portal'}
+                    aria-label={language === 'sw' ? 'Tovuti ya Wakili' : 'Advocate Portal'}
                   >
                     <Briefcase className="w-3.5 h-3.5 text-[#C5A880] shrink-0" />
                   </button>
@@ -451,25 +440,6 @@ export const Header: React.FC<HeaderProps> = ({
                   <Lock className="w-4 h-4 text-[#C5A880] shrink-0" />
                   <span className="truncate whitespace-nowrap">{t('nav.clientPortal')}</span>
                 </span>
-                <span className="text-[10px] font-mono text-white bg-red-600 px-2 py-0.5 rounded-full font-bold whitespace-nowrap shrink-0 animate-pulse">
-                  3 ALERTS
-                </span>
-              </button>
-
-              {/* Secure File Sharing & Client Vault inside Drawer */}
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  onOpenVault();
-                }}
-                className="w-full flex items-center justify-between gap-2 p-2.5 bg-[#121927] hover:bg-[#1A2438] border border-[#C5A880]/30 rounded-lg text-sm text-[#8C98AE] font-medium cursor-pointer"
-              >
-                <span className="flex items-center gap-2 min-w-0">
-                  <ShieldCheck className="w-4 h-4 text-[#C5A880] shrink-0" />
-                  <span className="truncate whitespace-nowrap">{t('nav.secureFiles')}</span>
-                </span>
-                <span className="text-[10px] font-mono text-emerald-400 whitespace-nowrap shrink-0">256-Bit SSL</span>
               </button>
 
               {/* Legal Memo Draft Tool inside Drawer */}
@@ -494,7 +464,7 @@ export const Header: React.FC<HeaderProps> = ({
                 </button>
               )}
 
-              {/* Advocate & Admin Portal inside Drawer */}
+              {/* Dedicated Advocate Portal inside Drawer */}
               {onOpenAdvocatePortal && (
                 <button
                   type="button"
@@ -507,7 +477,7 @@ export const Header: React.FC<HeaderProps> = ({
                   <span className="flex items-center gap-2 min-w-0">
                     <Briefcase className="w-4 h-4 text-[#C5A880] shrink-0" />
                     <span className="truncate whitespace-nowrap">
-                      {language === 'sw' ? 'Tovuti ya Mawakili & Admin' : 'Advocate & Admin Portal'}
+                      {language === 'sw' ? 'Tovuti ya Wakili' : 'Advocate Portal'}
                     </span>
                   </span>
                   <span className="text-[10px] font-mono text-[#C5A880] whitespace-nowrap shrink-0">

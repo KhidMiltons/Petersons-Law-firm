@@ -35,7 +35,7 @@ const translations: Record<Language, Record<string, string>> = {
     'hero.description': 'From the Supreme Court of Kenya and Milimani Commercial Benches to international arbitral tribunals across London, Dubai, and Nairobi, Petersons Angwenyi & Associates Advocates delivers authoritative counsel in high-stakes corporate finance, commercial arbitration, constitutional litigation, and sovereign concessions.',
     'hero.ctaConsultation': 'Schedule Private Consultation',
     'hero.ctaPractice': 'Explore Practice Portfolios',
-    'hero.ctaVault': 'Client Docket Access',
+    'hero.ctaVault': 'Client Portal',
     'hero.stat1Val': 'KES 85B+',
     'hero.stat1Label': 'Transactional & Dispute Value',
     'hero.stat2Val': '26+ Years',
