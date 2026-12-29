@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { requireSupabase } from '../lib/supabase';
 import { AdminServicesWorkspace } from './AdminServicesWorkspace';
+import { AdminReportsWorkspace } from './AdminReportsWorkspace';
 
 type ProfileRow = {
   id: string;
@@ -541,6 +542,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
                   <button type="button" onClick={()=>{setManagementTab('advocates');document.getElementById('admin-people')?.scrollIntoView({behavior:'smooth',block:'start'});}} className={'whitespace-nowrap rounded-lg px-3 py-2.5 text-left text-xs transition '+(managementTab==='advocates'?'bg-[#c5a880]/15 text-[#e4c999]':'text-slate-300 hover:bg-[#c5a880]/10 hover:text-[#e4c999]')}>⚖️ Advocates</button>
                   <a href="#admin-matters" className="whitespace-nowrap rounded-lg px-3 py-2.5 text-xs text-slate-300 transition hover:bg-[#c5a880]/10 hover:text-[#e4c999]">⚖️ Matters</a>
                   <a href="#admin-services" className="whitespace-nowrap rounded-lg px-3 py-2.5 text-xs text-slate-300 transition hover:bg-[#c5a880]/10 hover:text-[#e4c999]">💼 Legal services</a>
+                  <a href="#admin-reports" className="whitespace-nowrap rounded-lg px-3 py-2.5 text-xs text-slate-300 transition hover:bg-[#c5a880]/10 hover:text-[#e4c999]">📈 Reports & analytics</a>
                   <a href="#admin-activity" className="whitespace-nowrap rounded-lg px-3 py-2.5 text-xs text-slate-300 transition hover:bg-[#c5a880]/10 hover:text-[#e4c999]">🔔 Activity</a>
                 </nav>
               </aside>
@@ -669,6 +671,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
               )}
 
               <div id="admin-services" className="scroll-mt-4"><AdminServicesWorkspace adminId={profile.id}/></div>
+              <AdminReportsWorkspace/>
 
               <div className="grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
                 <div className="space-y-4">
