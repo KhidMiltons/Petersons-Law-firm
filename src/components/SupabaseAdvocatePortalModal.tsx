@@ -4,6 +4,7 @@ import { requireSupabase } from '../lib/supabase';
 import { registerAdvocate } from '../lib/auth';
 import { AdvocatePublicProfileEditor } from './AdvocatePublicProfileEditor';
 import { AdvocateJobsPanel } from './AdvocateJobsPanel';
+import { PortalNotifications } from './PortalNotifications';
 
 type AdvocateProfile = {
   id: string; email: string | null; full_name: string; phone: string | null;
@@ -150,6 +151,7 @@ export const SupabaseAdvocatePortalModal: React.FC<SupabaseAdvocatePortalModalPr
             <div className="rounded-xl border border-white/10 bg-[#0E1624] p-5 shadow-sm shadow-black/10"><p className="text-xs text-slate-400">Matter proposals</p><p className="mt-2 text-3xl font-semibold text-white">{proposals.filter(p=>p.status==='pending').length}<span className="ml-2 text-xs font-normal text-slate-400">awaiting review</span></p></div>
             <div className="rounded-xl border border-white/10 bg-[#0E1624] p-5 shadow-sm shadow-black/10"><p className="text-xs text-slate-400">Practising certificate</p><p className="mt-2 text-lg font-semibold text-white">{latestApprovedCertificate?latestApprovedCertificate.status==='approved'?'Approved':'Review required':'Not yet approved'}</p></div>
           </div>
+          <PortalNotifications userId={profile.id}/>
           <div id="advocate-profile" className="scroll-mt-4 space-y-4">
           <AdvocatePublicProfileEditor advocateId={profile.id} fullName={profileForm.full_name} registrationNumber={profileForm.professional_registration_number}/>
           <section className="rounded-xl border border-white/10 bg-[#0E1624] p-5 shadow-sm shadow-black/10">
