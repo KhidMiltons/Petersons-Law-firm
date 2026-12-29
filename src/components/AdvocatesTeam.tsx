@@ -1,504 +1,147 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { ADVOCATES, Advocate } from '../data/firmData';
-import { Mail, ArrowRight, X, Camera, RotateCcw, CheckCircle2, Briefcase, Edit3 } from 'lucide-react';
-import { collection, onSnapshot, query, where } from 'firebase/firestore';
-import { db, type AdvocatePublicProfileDoc, type AvailabilityStatus } from '../firebase';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ArrowRight, Mail, RefreshCw, X } from 'lucide-react';
+import { requireSupabase } from '../lib/supabase';
 import { useLanguage } from '../context/LanguageContext';
-import { ProfilePhotoCaptureModal } from './ProfilePhotoCaptureModal';
 
-const ADVOCATE_PHOTOS_STORAGE_KEY = 'paa_advocate_headshots_v1';
+type PublicAdvocate = {
+  id: string;
+  owner_uid: string;
+  name: string;
+  title: string;
+  role_title: string;
+  credentials: string;
+  bio: string;
+  specialties: string[];
+  roll_number: string;
+  availability_status: string;
+  photo_url: string | null;
+};
 
 interface AdvocatesTeamProps {
   onOpenConsultation: (practice?: string, estimate?: string, advocate?: string) => void;
   onOpenAdvocatePortal?: (advocateId?: string) => void;
 }
 
-type MergedAdvocate = Advocate & {
-  availabilityStatus?: AvailabilityStatus;
-};
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0,2).map((part) => part[0]?.toUpperCase()).join('');
 
-function getInitials(name: string): string {
-  return name
-    .replace(/,.*$/, '')
-    .replace(/^Dr\.\s*/i, '')
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() || '')
-    .join('');
-}
-
-function loadSavedHeadshots(): Record<string, string> {
-  if (typeof window === 'undefined') return {};
-  try {
-    const raw = window.localStorage.getItem(ADVOCATE_PHOTOS_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
-    const valid: Record<string, string> = {};
-    for (const [key, val] of Object.entries(parsed)) {
-      if (typeof val === 'string' && val.startsWith('data:image/')) {
-        valid[key] = val;
-      }
-    }
-    return valid;
-  } catch {
-    return {};
-  }
-}
-
-export const AdvocatesTeam: React.FC<AdvocatesTeamProps> = ({
-  onOpenConsultation,
-  onOpenAdvocatePortal,
-}) => {
+export const AdvocatesTeam: React.FC<AdvocatesTeamProps> = ({ onOpenConsultation }) => {
   const { language, t } = useLanguage();
-  const [activeAdvocate, setActiveAdvocate] = useState<MergedAdvocate | null>(null);
-  const [capturingAdvocate, setCapturingAdvocate] = useState<MergedAdvocate | null>(null);
-  const [customPhotos, setCustomPhotos] = useState<Record<string, string>>(() =>
-    loadSavedHeadshots()
-  );
-  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
-  const [savedNoticeId, setSavedNoticeId] = useState<string | null>(null);
-  const [liveProfiles, setLiveProfiles] = useState<Record<string, AdvocatePublicProfileDoc>>({});
+  const [advocates, setAdvocates] = useState<PublicAdvocate[]>([]);
+  const [activeAdvocate, setActiveAdvocate] = useState<PublicAdvocate | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [failedPhotoIds, setFailedPhotoIds] = useState<string[]>([]);
 
-  useEffect(() => {
-    const q = query(
-      collection(db, 'advocatePublicProfiles'),
-      where('isPublicDirectory', '==', true)
-    );
-    const unsub = onSnapshot(
-      q,
-      (snap) => {
-        const next: Record<string, AdvocatePublicProfileDoc> = {};
-        snap.forEach((d) => {
-          const data = d.data() as AdvocatePublicProfileDoc;
-          next[data.advocateId] = data;
-        });
-        setLiveProfiles(next);
-      },
-      (err) => {
-        console.error('Public advocate directory sync error:', err);
-      }
-    );
-    return () => unsub();
+  const loadAdvocates = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const { data, error: queryError } = await requireSupabase()
+        .from('advocate_public_profiles')
+        .select('id,owner_uid,name,title,role_title,credentials,bio,specialties,roll_number,availability_status,photo_url')
+        .eq('is_public_directory', true)
+        .eq('profile_review_status', 'approved')
+        .not('owner_uid', 'is', null)
+        .order('name', { ascending: true });
+      if (queryError) throw queryError;
+      setFailedPhotoIds([]);
+      setAdvocates((data || []) as PublicAdvocate[]);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The advocate directory is temporarily unavailable.');
+      setAdvocates([]);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const mergedAdvocates: MergedAdvocate[] = useMemo(() => {
-    const baseIds = new Set(ADVOCATES.map((a) => a.id));
-    const mergedBase: MergedAdvocate[] = ADVOCATES.map((adv) => {
-      const live = liveProfiles[adv.id];
-      if (!live) return adv;
-      return {
-        ...adv,
-        name: live.name || adv.name,
-        title: live.title || adv.title,
-        role: live.role || adv.role,
-        credentials: live.credentials || adv.credentials,
-        bio: live.bio || adv.bio,
-        specialties:
-          Array.isArray(live.specialties) && live.specialties.length > 0
-            ? live.specialties
-            : adv.specialties,
-        rollNumber: live.rollNumber || adv.rollNumber,
-        availabilityStatus: live.availabilityStatus,
-      };
-    });
-
-    const extraLive: MergedAdvocate[] = Object.values(liveProfiles)
-      .filter((p) => !baseIds.has(p.advocateId))
-      .map((p) => ({
-        id: p.advocateId,
-        name: p.name,
-        title: p.title,
-        role: p.role,
-        credentials: p.credentials,
-        admissions: ['Roll of Advocates, High Court of Kenya'],
-        bio: p.bio,
-        specialties: p.specialties,
-        email: 'counsel@paalawkenya.com',
-        phone: '+254 (0) 20 271 8840',
-        rollNumber: p.rollNumber,
-        availabilityStatus: p.availabilityStatus,
-      }));
-
-    return [...mergedBase, ...extraLive];
-  }, [liveProfiles]);
-
-  useEffect(() => {
-    if (!savedNoticeId) return;
-    const timer = window.setTimeout(() => setSavedNoticeId(null), 3000);
-    return () => window.clearTimeout(timer);
-  }, [savedNoticeId]);
-
-  const handleSavePhoto = (advocateId: string, dataUrl: string) => {
-    const next = { ...customPhotos, [advocateId]: dataUrl };
-    setCustomPhotos(next);
-    setFailedImages((prev) => ({ ...prev, [advocateId]: false }));
-    try {
-      window.localStorage.setItem(ADVOCATE_PHOTOS_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // Ignore storage quota errors cleanly
-    }
-    setCapturingAdvocate(null);
-    setSavedNoticeId(advocateId);
-  };
-
-  const handleResetPhoto = (advocateId: string) => {
-    const next = { ...customPhotos };
-    delete next[advocateId];
-    setCustomPhotos(next);
-    try {
-      window.localStorage.setItem(ADVOCATE_PHOTOS_STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // Ignore storage errors
-    }
-  };
-
-  const getPortraitUrl = (advocate: Advocate): string | undefined => {
-    if (customPhotos[advocate.id]) return customPhotos[advocate.id];
-    if (advocate.image && !failedImages[advocate.id]) return advocate.image;
-    return undefined;
-  };
+  useEffect(() => { void loadAdvocates(); }, [loadAdvocates]);
 
   return (
-    <section
-      id="advocates"
-      className="py-24 bg-[#FAF8F5] dark:bg-[#080B11] border-b border-[#E4DCCF] dark:border-[#1E2536] relative"
-    >
-      <div className="max-w-7xl mx-auto px-6 lg:px-8">
-
-        {/* Section Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-6 mb-16">
+    <section id="advocates" className="relative border-b border-[#1E2536] bg-[#080B11] py-24">
+      <div className="mx-auto max-w-7xl px-6 lg:px-8">
+        <div className="mb-14 flex flex-col justify-between gap-6 md:flex-row md:items-end">
           <div className="max-w-3xl">
-            <div className="flex items-center gap-2 text-xs uppercase tracking-widest text-[#8C6B32] dark:text-[#C5A880] mb-3 font-semibold">
-              <span>{t('advocates.kicker')}</span>
-            </div>
-            <h2 className="text-3xl lg:text-4xl font-cinzel text-[#121A28] dark:text-white tracking-tight">
-              {t('advocates.title')}
-            </h2>
-            <p className="mt-4 text-[#4A576D] dark:text-[#9BA5B7] leading-relaxed">
-              {t('advocates.subtitle')}
+            <p className="mb-3 text-xs font-semibold uppercase tracking-[0.2em] text-[#C5A880]">{t('advocates.kicker')}</p>
+            <h2 className="font-cinzel text-3xl tracking-tight text-white lg:text-4xl">{t('advocates.title')}</h2>
+            <p className="mt-4 leading-relaxed text-[#9BA5B7]">{t('advocates.subtitle')}</p>
+          </div>
+          <button type="button" onClick={() => void loadAdvocates()} className="inline-flex items-center gap-2 self-start rounded-xl border border-[#C5A880]/40 bg-[#111B2A] px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#C5A880] hover:bg-[#172337]">
+            <RefreshCw size={14}/> {language === 'sw' ? 'Onyesha upya' : 'Refresh directory'}
+          </button>
+        </div>
+
+        {loading ? (
+          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {[0,1,2].map((item) => <div key={item} className="animate-pulse rounded-2xl border border-[#1C263A] bg-[#0E1522] p-6">
+              <div className="flex items-center gap-4"><div className="h-16 w-16 rounded-2xl bg-[#1B2739]"/><div className="flex-1 space-y-2"><div className="h-3 w-2/3 rounded bg-[#1B2739]"/><div className="h-3 w-1/2 rounded bg-[#1B2739]"/></div></div>
+              <div className="mt-6 h-3 w-full rounded bg-[#1B2739]"/><div className="mt-3 h-3 w-4/5 rounded bg-[#1B2739]"/></div>)}
+          </div>
+        ) : error ? (
+          <div className="rounded-2xl border border-rose-400/20 bg-[#111B2A] p-6 text-sm text-rose-200">{error}</div>
+        ) : advocates.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-[#344158] bg-[#0E1522]/70 px-6 py-12 text-center">
+            <p className="font-cinzel text-xl text-white">{language === 'sw' ? 'Orodha ya Mawakili' : 'Our advocates'}</p>
+            <p className="mx-auto mt-3 max-w-xl text-sm leading-6 text-[#9BA5B7]">
+              {language === 'sw' ? 'Wasifu wa mawakili utaonekana baada ya kuidhinishwa na kusasishwa.' : 'Approved advocate profiles will appear here once the firm has authorised their accounts and their professional profiles are ready.'}
             </p>
           </div>
-
-          {onOpenAdvocatePortal && (
-            <button
-              type="button"
-              onClick={() => onOpenAdvocatePortal()}
-              className="self-start md:self-auto inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#121A28] dark:bg-[#141D2F] hover:bg-[#C5A880] text-[#DFBE82] hover:text-[#0A0E17] border border-[#C5A880]/50 text-xs font-semibold uppercase tracking-wider transition-all shadow-sm shrink-0 cursor-pointer"
-            >
-              <Briefcase className="w-4 h-4" />
-              <span>
-                {language === 'sw' ? 'Tovuti ya Mawakili & Admin' : 'Advocate & Admin Portal'}
-              </span>
-            </button>
-          )}
-        </div>
-
-        {/* Team Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-          {mergedAdvocates.map((advocate) => {
-            const portraitUrl = getPortraitUrl(advocate);
-            const hasCustomPhoto = Boolean(customPhotos[advocate.id]);
-            const justSaved = savedNoticeId === advocate.id;
-
-            return (
-              <div
-                key={advocate.id}
-                className="group p-6 rounded-2xl bg-white dark:bg-[#0E1522] border border-[#E4DCCF] dark:border-[#1C263A] hover:border-[#C5A880]/70 dark:hover:border-[#C5A880]/60 hover:shadow-2xl hover:shadow-[#C5A880]/10 dark:hover:shadow-[#C5A880]/5 transition-all duration-300 ease-out flex flex-col justify-between transform hover:-translate-y-1 shadow-sm dark:shadow-none"
-              >
+        ) : (
+          <div className="grid grid-cols-1 gap-7 md:grid-cols-2 lg:grid-cols-3">
+            {advocates.map((advocate) => (
+              <article key={advocate.id} className="flex flex-col justify-between rounded-2xl border border-[#1C263A] bg-[#0E1522] p-6 transition hover:-translate-y-1 hover:border-[#C5A880]/60">
                 <div>
-                  {/* Roll Number & Rank Kicker */}
-                  <div className="flex items-center justify-between text-xs font-mono text-[#8C6B32] dark:text-[#C5A880] mb-4 gap-2">
-                    <span>{advocate.rollNumber}</span>
-                    <div className="flex items-center gap-2 min-w-0">
-                      {advocate.availabilityStatus && (
-                        <span className="px-2 py-0.5 rounded bg-[#C5A880]/15 text-[10px] font-sans font-semibold whitespace-nowrap">
-                          {advocate.availabilityStatus}
-                        </span>
-                      )}
-                      <span className="text-[#5C6A80] dark:text-[#6F7A8F] truncate max-w-[140px]">
-                        {advocate.title.split('&')[0].trim()}
-                      </span>
+                  <div className="mb-4 flex items-center justify-between gap-3 text-xs text-[#C5A880]">
+                    <span>{advocate.roll_number || 'Advocate'}</span>
+                    <span className="rounded bg-[#C5A880]/10 px-2 py-1">{advocate.availability_status || 'In Chambers'}</span>
+                  </div>
+                  <div className="mb-4 flex items-center gap-4">
+                    <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#C5A880]/40 bg-[#141D2D] font-cinzel text-lg font-bold text-[#C5A880]">
+                      {advocate.photo_url && !failedPhotoIds.includes(advocate.id) ? <img src={advocate.photo_url} alt={advocate.name} loading="lazy" className="h-full w-full object-cover" onError={() => setFailedPhotoIds((current) => current.includes(advocate.id) ? current : [...current, advocate.id])}/> : initials(advocate.name)}
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="font-cinzel text-lg font-bold leading-snug text-white">{advocate.name}</h3>
+                      <p className="mt-1 text-xs text-[#9BA5B7]">{advocate.role_title || advocate.title || 'Advocate'}</p>
                     </div>
                   </div>
-
-                  {/* Headshot Portrait + Take Profile Photo Trigger */}
-                  <div className="flex items-center gap-4 mb-4">
-                    <div className="relative shrink-0">
-                      <div className="w-16 h-16 rounded-2xl overflow-hidden bg-[#F1ECE1] dark:bg-[#141D2D] border border-[#C5A880]/45 flex items-center justify-center shadow-inner">
-                        {portraitUrl ? (
-                          <img
-                            src={portraitUrl}
-                            alt={`Headshot portrait of ${advocate.name}`}
-                            onError={() =>
-                              setFailedImages((prev) => ({
-                                ...prev,
-                                [advocate.id]: true,
-                              }))
-                            }
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <span className="font-cinzel font-bold text-lg text-[#8C6B32] dark:text-[#C5A880] tracking-wider">
-                            {getInitials(advocate.name)}
-                          </span>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => setCapturingAdvocate(advocate)}
-                        title={`${t('advocates.takePhoto')} — ${advocate.name}`}
-                        aria-label={`${t('advocates.takePhoto')} for ${advocate.name}`}
-                        className="absolute -bottom-1.5 -right-1.5 w-7 h-7 rounded-full bg-[#C5A880] hover:bg-[#DFBE82] text-[#080B11] border-2 border-white dark:border-[#0E1522] flex items-center justify-center shadow-md transition-transform hover:scale-110 cursor-pointer"
-                      >
-                        <Camera className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <h3 className="text-lg font-cinzel font-bold text-[#121A28] dark:text-white group-hover:text-[#8C6B32] dark:group-hover:text-[#DFBE82] transition-colors leading-snug">
-                        {advocate.name}
-                      </h3>
-                      <p className="text-xs text-[#5C6A80] dark:text-[#8C98AE] mt-0.5 font-medium line-clamp-2">
-                        {advocate.role}
-                      </p>
-
-                      {/* Inline Camera Update / Reset Controls */}
-                      <div className="mt-2 flex items-center gap-2 flex-wrap">
-                        <button
-                          type="button"
-                          onClick={() => setCapturingAdvocate(advocate)}
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8C6B32] dark:text-[#C5A880] hover:underline cursor-pointer"
-                        >
-                          <Camera className="w-3 h-3" />
-                          <span>
-                            {hasCustomPhoto || portraitUrl
-                              ? t('advocates.updatePhoto')
-                              : t('advocates.takePhoto')}
-                          </span>
-                        </button>
-
-                        {hasCustomPhoto && (
-                          <button
-                            type="button"
-                            onClick={() => handleResetPhoto(advocate.id)}
-                            className="inline-flex items-center gap-1 text-[10px] font-mono text-[#6F7A8F] dark:text-[#78869E] hover:text-rose-500 transition-colors cursor-pointer"
-                            title="Revert to default chambers headshot"
-                          >
-                            <RotateCcw className="w-2.5 h-2.5" />
-                            <span>{t('advocates.resetPhoto')}</span>
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  {justSaved && (
-                    <div className="mb-3 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-[11px] text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5 font-medium">
-                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        {language === 'sw'
-                          ? 'Picha mpya ya wasifu imehifadhiwa.'
-                          : 'Profile headshot updated.'}
-                      </span>
-                    </div>
-                  )}
-
-                  <p className="mt-2 text-xs text-[#4A576D] dark:text-[#BAC5D6] line-clamp-3 leading-relaxed">
-                    {advocate.bio}
-                  </p>
-
-                  <div className="mt-4 pt-3 border-t border-[#EFE8DA] dark:border-[#1C2436] space-y-1.5">
-                    <div className="text-[11px] text-[#5C6A80] dark:text-[#8C98AE]">
-                      <strong className="text-[#121A28] dark:text-white">
-                        {t('advocates.credentials')}:
-                      </strong>{' '}
-                      {advocate.credentials}
-                    </div>
-                    <div className="text-[11px] text-[#8C6B32] dark:text-[#C5A880]">
-                      {advocate.specialties.slice(0, 2).join(' · ')}
-                    </div>
+                  <p className="line-clamp-4 text-xs leading-relaxed text-[#BAC5D6]">{advocate.bio || 'Professional profile details will be updated by this advocate.'}</p>
+                  <div className="mt-4 border-t border-[#1C263A] pt-3">
+                    <p className="text-[11px] text-[#9BA5B7]"><strong className="text-white">Credentials:</strong> {advocate.credentials || 'To be updated'}</p>
+                    {advocate.specialties?.length > 0 && <p className="mt-2 text-[11px] text-[#C5A880]">{advocate.specialties.slice(0,3).join(' · ')}</p>}
                   </div>
                 </div>
-
-                <div className="mt-6 pt-4 border-t border-[#EFE8DA] dark:border-[#1C2436] flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-3">
-                    <button
-                      type="button"
-                      onClick={() => setActiveAdvocate(advocate)}
-                      className="text-xs text-[#5C6A80] dark:text-[#8C98AE] hover:text-[#121A28] dark:hover:text-white transition-colors cursor-pointer"
-                    >
-                      {t('advocates.viewBio')}
-                    </button>
-                    {onOpenAdvocatePortal && (
-                      <button
-                        type="button"
-                        onClick={() => onOpenAdvocatePortal(advocate.id)}
-                        className="inline-flex items-center gap-1 text-[11px] font-medium text-[#8C6B32] dark:text-[#C5A880] hover:underline cursor-pointer"
-                        title="Open Advocate Portal"
-                      >
-                        <Edit3 className="w-3 h-3" />
-                        <span>Portal</span>
-                      </button>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => onOpenConsultation(undefined, undefined, advocate.name)}
-                    className="px-3.5 py-1.5 bg-[#F5EFE4] dark:bg-[#141C2B] hover:bg-[#C5A880] hover:text-[#0A0E17] text-[#8C6B32] dark:text-[#C5A880] text-xs font-semibold rounded-lg border border-[#C5A880]/40 dark:border-transparent transition-all flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <span>{t('advocates.instruct')}</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
+                <div className="mt-6 flex items-center justify-between border-t border-[#1C263A] pt-4">
+                  <button type="button" onClick={() => setActiveAdvocate(advocate)} className="text-xs text-[#9BA5B7] hover:text-white">View profile</button>
+                  <button type="button" onClick={() => onOpenConsultation(undefined, undefined, advocate.name)} className="inline-flex items-center gap-2 rounded-lg border border-[#C5A880]/40 bg-[#141C2B] px-3.5 py-2 text-xs font-semibold text-[#C5A880] hover:bg-[#C5A880] hover:text-[#080B11]">
+                    Instruct <ArrowRight size={13}/>
                   </button>
                 </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Advocate Bio Modal */}
-        {activeAdvocate && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
-            <div className="relative w-full max-w-xl bg-white dark:bg-[#0D131F] border border-[#DFD4C1] dark:border-[#C5A880]/30 rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
-
-              <div className="p-6 bg-[#F6F1E6] dark:bg-[#121927] border-b border-[#E4DCCF] dark:border-[#222E46] flex items-center justify-between gap-4">
-                <div className="flex items-center gap-4 min-w-0">
-                  <div className="w-14 h-14 rounded-2xl overflow-hidden bg-[#E8E0D1] dark:bg-[#172235] border border-[#C5A880]/50 flex items-center justify-center shrink-0">
-                    {getPortraitUrl(activeAdvocate) ? (
-                      <img
-                        src={getPortraitUrl(activeAdvocate)}
-                        alt={activeAdvocate.name}
-                        className="w-full h-full object-cover"
-                      />
-                    ) : (
-                      <span className="font-cinzel font-bold text-base text-[#8C6B32] dark:text-[#C5A880]">
-                        {getInitials(activeAdvocate.name)}
-                      </span>
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <span className="text-xs uppercase tracking-widest text-[#8C6B32] dark:text-[#C5A880] font-mono block">
-                      {activeAdvocate.rollNumber}
-                    </span>
-                    <h3 className="text-xl font-cinzel text-[#121A28] dark:text-white mt-0.5 truncate">
-                      {activeAdvocate.name}
-                    </h3>
-                    <p className="text-xs text-[#5C6A80] dark:text-[#8C98AE] truncate">
-                      {activeAdvocate.title} &mdash; {activeAdvocate.role}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveAdvocate(null)}
-                  aria-label="Close advocate bio"
-                  className="p-2 text-[#5C6A80] dark:text-[#8C98AE] hover:text-[#121A28] dark:hover:text-white cursor-pointer"
-                >
-                  <X className="w-5 h-5" />
-                </button>
-              </div>
-
-              <div className="p-6 md:p-8 space-y-5 text-xs text-[#324056] dark:text-[#B2BDCE] leading-relaxed overflow-y-auto">
-                <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#FAF8F5] dark:bg-[#121927] border border-[#E4DCCF] dark:border-[#1E283A] flex-wrap">
-                  <span className="text-xs text-[#5C6A80] dark:text-[#8C98AE]">
-                    {language === 'sw'
-                      ? 'Picha rasmi ya wasifu wa wakili:'
-                      : 'Official Chambers Headshot:'}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => setCapturingAdvocate(activeAdvocate)}
-                    className="px-3 py-1.5 rounded-lg bg-[#C5A880]/15 hover:bg-[#C5A880] text-[#8C6B32] dark:text-[#E4C999] hover:text-[#0A0E17] border border-[#C5A880]/40 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
-                  >
-                    <Camera className="w-3.5 h-3.5" />
-                    <span>{t('advocates.takePhoto')}</span>
-                  </button>
-                </div>
-
-                <div>
-                  <h4 className="text-xs uppercase tracking-widest text-[#121A28] dark:text-white font-semibold mb-1.5">
-                    Academic &amp; Professional Qualifications
-                  </h4>
-                  <p className="font-mono text-[#8C6B32] dark:text-[#C5A880]">
-                    {activeAdvocate.credentials}
-                  </p>
-                </div>
-
-                <div>
-                  <h4 className="text-xs uppercase tracking-widest text-[#121A28] dark:text-white font-semibold mb-1.5">
-                    Bar Admissions &amp; Fellowships
-                  </h4>
-                  <ul className="space-y-1 text-[#4A576D] dark:text-[#8C98AE]">
-                    {activeAdvocate.admissions.map((adm, i) => (
-                      <li key={i} className="flex items-start gap-1.5">
-                        <span className="text-[#C5A880]">•</span>
-                        <span>{adm}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                <div>
-                  <h4 className="text-xs uppercase tracking-widest text-[#121A28] dark:text-white font-semibold mb-1.5">
-                    Legal Practice Profile
-                  </h4>
-                  <p>{activeAdvocate.bio}</p>
-                </div>
-
-                <div>
-                  <h4 className="text-xs uppercase tracking-widest text-[#121A28] dark:text-white font-semibold mb-1.5">
-                    Key Areas of Advisory
-                  </h4>
-                  <div className="flex flex-wrap gap-1.5">
-                    {activeAdvocate.specialties.map((spec, i) => (
-                      <span
-                        key={i}
-                        className="px-2.5 py-1 bg-[#F5EFE4] dark:bg-[#141B28] rounded border border-[#E4DCCF] dark:border-[#222B3E] text-[11px] text-[#8C6B32] dark:text-[#E4C999]"
-                      >
-                        {spec}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="p-4 bg-[#F6F1E6] dark:bg-[#121927] border-t border-[#E4DCCF] dark:border-[#222E46] flex items-center justify-between gap-3 flex-wrap">
-                <a
-                  href={`mailto:${activeAdvocate.email}`}
-                  className="text-xs text-[#4A576D] dark:text-[#8C98AE] hover:text-[#121A28] dark:hover:text-white flex items-center gap-1.5"
-                >
-                  <Mail className="w-3.5 h-3.5 text-[#8C6B32] dark:text-[#C5A880]" />
-                  <span>{activeAdvocate.email}</span>
-                </a>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const advName = activeAdvocate.name;
-                    setActiveAdvocate(null);
-                    onOpenConsultation(undefined, undefined, advName);
-                  }}
-                  className="px-4 py-2 bg-[#C5A880] text-[#0A0E17] font-semibold text-xs tracking-wider uppercase rounded-lg hover:brightness-110 cursor-pointer"
-                >
-                  {t('advocates.modalSchedule')}
-                </button>
-              </div>
-
-            </div>
+              </article>
+            ))}
           </div>
         )}
-
-        {/* Camera Headshot Capture Modal */}
-        {capturingAdvocate && (
-          <ProfilePhotoCaptureModal
-            advocate={capturingAdvocate}
-            currentPhotoUrl={getPortraitUrl(capturingAdvocate)}
-            onSavePhoto={handleSavePhoto}
-            onClose={() => setCapturingAdvocate(null)}
-          />
-        )}
-
       </div>
+
+      {activeAdvocate && <div className="fixed inset-0 z-[110] flex items-center justify-center bg-black/85 p-4 backdrop-blur-md">
+        <section role="dialog" aria-modal="true" className="flex max-h-[90vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-[#C5A880]/30 bg-[#0D131F] text-[#B2BDCE] shadow-2xl">
+          <header className="flex items-center justify-between gap-4 border-b border-[#222E46] bg-[#121927] p-5">
+            <div className="flex min-w-0 items-center gap-4">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-[#C5A880]/40 bg-[#141D2D] font-cinzel text-lg font-bold text-[#C5A880]">
+                {activeAdvocate.photo_url ? <img src={activeAdvocate.photo_url} alt={activeAdvocate.name} className="h-full w-full object-cover" onError={(event)=>{event.currentTarget.style.display='none';}}/> : initials(activeAdvocate.name)}
+              </div>
+              <div className="min-w-0"><p className="text-xs uppercase tracking-widest text-[#C5A880]">{activeAdvocate.roll_number || 'Petersons Advocates'}</p><h3 className="mt-1 font-cinzel text-xl text-white">{activeAdvocate.name}</h3><p className="text-xs text-[#8C98AE]">{activeAdvocate.role_title || activeAdvocate.title}</p></div>
+            </div>
+            <button type="button" onClick={() => setActiveAdvocate(null)} aria-label="Close advocate profile" className="shrink-0 rounded-lg p-2 hover:bg-[#1C263A]"><X size={19}/></button>
+          </header>
+          <div className="space-y-5 overflow-y-auto p-6 text-sm leading-relaxed">
+            <p>{activeAdvocate.bio || 'Professional profile details will be updated by this advocate.'}</p>
+            <div><h4 className="mb-2 text-xs font-semibold uppercase tracking-widest text-white">Professional credentials</h4><p>{activeAdvocate.credentials || 'To be updated'}</p></div>
+            <div><h4 className="mb-2 text-xs font-semibold uppercase tracking-widest text-white">Practice areas</h4><div className="flex flex-wrap gap-2">{(activeAdvocate.specialties || []).map((item) => <span key={item} className="rounded border border-[#C5A880]/20 bg-[#141B28] px-3 py-1 text-xs text-[#E4C999]">{item}</span>)}</div></div>
+          </div>
+          <footer className="flex justify-end border-t border-[#222E46] bg-[#121927] p-4">
+            <button type="button" onClick={() => { const name=activeAdvocate.name; setActiveAdvocate(null); onOpenConsultation(undefined,undefined,name); }} className="inline-flex items-center gap-2 rounded-lg bg-[#C5A880] px-4 py-2.5 text-xs font-semibold uppercase text-[#080B11]">Request a consultation <ArrowRight size={14}/></button>
+          </footer>
+        </section>
+      </div>}
     </section>
   );
 };

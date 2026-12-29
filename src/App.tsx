@@ -18,23 +18,22 @@ import { FAQ } from './components/FAQ';
 import { ClientTestimonials } from './components/ClientTestimonials';
 import { Footer } from './components/Footer';
 import { ConsultationModal } from './components/ConsultationModal';
-import { ClientVaultModal } from './components/ClientVaultModal';
 import { SecureClientPortalModal } from './components/SecureClientPortalModal';
 import { SearchIndexModal } from './components/SearchIndexModal';
 import { LegalMemoDraftModal } from './components/LegalMemoDraftModal';
-import { AdvocatePortalModal } from './components/AdvocatePortalModal';
-import { FirebaseErrorBoundary } from './components/FirebaseErrorBoundary';
+import { AdminConsoleModal } from './components/AdminConsoleModal';
+import { SupabaseAdvocatePortalModal } from './components/SupabaseAdvocatePortalModal';
 import { BackToTopButton } from './components/BackToTopButton';
+import { PasswordRecoveryPage } from './components/PasswordRecoveryPage';
 
 export default function App() {
   const [isConsultationOpen, setIsConsultationOpen] = useState(false);
-  const [isVaultOpen, setIsVaultOpen] = useState(false);
   const [isClientPortalOpen, setIsClientPortalOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isMemoDraftOpen, setIsMemoDraftOpen] = useState(false);
   const [memoInitialTopic, setMemoInitialTopic] = useState<string>('');
   const [isAdvocatePortalOpen, setIsAdvocatePortalOpen] = useState(false);
-  const [advocatePortalPreselect, setAdvocatePortalPreselect] = useState<string | undefined>(undefined);
+  const [isAdminConsoleOpen, setIsAdminConsoleOpen] = useState(false);
 
   // Active section & journey breadcrumb tracking
   const [activeSection, setActiveSection] = useState<string>('hero');
@@ -157,7 +156,7 @@ export default function App() {
         {/* Top Bar Navigation */}
       <Header
         onOpenConsultation={() => handleOpenConsultation()}
-        onOpenVault={() => setIsVaultOpen(true)}
+        onOpenVault={() => setIsClientPortalOpen(true)}
         onOpenPortal={() => {
           setIsClientPortalOpen(true);
           setSubItem({
@@ -171,10 +170,7 @@ export default function App() {
           setMemoInitialTopic('');
           setIsMemoDraftOpen(true);
         }}
-        onOpenAdvocatePortal={() => {
-          setAdvocatePortalPreselect(undefined);
-          setIsAdvocatePortalOpen(true);
-        }}
+        onOpenAdvocatePortal={() => setIsAdvocatePortalOpen(true)}
       />
 
       {/* Persistent Global Breadcrumb Navigation & Browsing Journey Tracker */}
@@ -191,7 +187,7 @@ export default function App() {
         {/* Hero Section with High-Impact Imagery & Proof Strip */}
         <HeroSection
           onOpenConsultation={() => handleOpenConsultation()}
-          onOpenVault={() => setIsVaultOpen(true)}
+          onOpenVault={() => setIsClientPortalOpen(true)}
         />
 
         {/* Chambers Leadership & Senior Counsel Milton Angwenyi, SC */}
@@ -223,10 +219,6 @@ export default function App() {
         {/* Roll of Advocates & Legal Partners */}
         <AdvocatesTeam
           onOpenConsultation={handleOpenConsultation}
-          onOpenAdvocatePortal={(advocateId) => {
-            setAdvocatePortalPreselect(advocateId);
-            setIsAdvocatePortalOpen(true);
-          }}
         />
 
         {/* Landmark Judicial Precedents & Milestone Transactions */}
@@ -299,15 +291,12 @@ export default function App() {
       {/* Chambers Quiet Footer */}
       <Footer
         onOpenConsultation={() => handleOpenConsultation()}
-        onOpenVault={() => setIsVaultOpen(true)}
+        onOpenVault={() => setIsClientPortalOpen(true)}
         onOpenMemoDraft={() => {
           setMemoInitialTopic('');
           setIsMemoDraftOpen(true);
         }}
-        onOpenAdvocatePortal={() => {
-          setAdvocatePortalPreselect(undefined);
-          setIsAdvocatePortalOpen(true);
-        }}
+        onOpenAdminConsole={() => setIsAdminConsoleOpen(true)}
       />
 
       {/* Privileged Attorney-Client Consultation & Intake Modal */}
@@ -319,23 +308,12 @@ export default function App() {
         initialAdvocate={consultationParams.advocate}
       />
 
-      {/* Chambers Client Docket & E-Filing Vault Modal */}
-      <ClientVaultModal
-        isOpen={isVaultOpen}
-        onClose={() => setIsVaultOpen(false)}
-      />
-
-      {/* Dedicated Secure Client Portal Login Modal with Biometric WebAuthn & Mock Auth Check */}
+      {/* Secure Client Portal */}
       <SecureClientPortalModal
         isOpen={isClientPortalOpen}
         onClose={() => {
           setIsClientPortalOpen(false);
           if (subItem?.type === 'portal') setSubItem(null);
-        }}
-        onOpenFullDashboard={(matter) => {
-          setIsClientPortalOpen(false);
-          if (subItem?.type === 'portal') setSubItem(null);
-          setIsVaultOpen(true);
         }}
       />
 
@@ -356,7 +334,7 @@ export default function App() {
         onOpenConsultation={(practice) => {
           handleOpenConsultation(practice);
         }}
-        onOpenVault={() => setIsVaultOpen(true)}
+        onOpenVault={() => setIsClientPortalOpen(true)}
       />
 
       {/* AI-Assisted Corporate Law Legal Memo Draft Modal */}
@@ -366,18 +344,27 @@ export default function App() {
         initialTopic={memoInitialTopic}
       />
 
-      {/* Advocate & Managing Partner Admin Portal Modal */}
-      <FirebaseErrorBoundary
-        onReset={() => {
-          setIsAdvocatePortalOpen(false);
+      {/* Supabase-authorised firm Admin Console */}
+      <SupabaseAdvocatePortalModal
+        isOpen={isAdvocatePortalOpen}
+        onClose={() => setIsAdvocatePortalOpen(false)}
+      />
+
+      <AdminConsoleModal
+        isOpen={isAdminConsoleOpen}
+        onClose={() => setIsAdminConsoleOpen(false)}
+      />
+
+      <PasswordRecoveryPage
+        onReturnToLogin={() => {
+          setIsClientPortalOpen(true);
+          setSubItem({
+            type: 'portal',
+            title: 'Secure Client Portal',
+            parentSection: 'portal'
+          });
         }}
-      >
-        <AdvocatePortalModal
-          isOpen={isAdvocatePortalOpen}
-          onClose={() => setIsAdvocatePortalOpen(false)}
-          preselectAdvocateId={advocatePortalPreselect}
-        />
-      </FirebaseErrorBoundary>
+      />
 
       {/* Floating Back to Top Action Button (appears after scrolling past Hero) */}
       <BackToTopButton />

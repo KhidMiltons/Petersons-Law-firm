@@ -66,7 +66,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onOpenConsultation, on
               className="px-4 py-3.5 text-xs text-[#9DAABF] hover:text-[#C5A880] transition-colors whitespace-nowrap shrink-0 flex items-center gap-1.5"
             >
               <ShieldCheck className="w-4 h-4 text-[#C5A880]" />
-              <span>{t('hero.ctaVault')}</span>
+              <span>{t('nav.clientPortal')}</span>
             </button>
           </div>
         </div>

@@ -1,0 +1,32 @@
+name: Daily legal portal reminders
+
+on:
+  schedule:
+    # 08:30 East Africa Time (UTC+3), every day
+    - cron: "30 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  generate-reminders:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Generate due hearing and certificate reminders
+        env:
+          SUPABASE_URL: https://yofiifbfhvhnzqhntlan.supabase.co
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_SERVICE_ROLE_KEY}" ]; then
+            echo "::error::Repository secret SUPABASE_SERVICE_ROLE_KEY is not configured."
+            exit 1
+          fi
+          curl --fail-with-body --silent --show-error \
+            --request POST \
+            --url "${SUPABASE_URL}/rest/v1/rpc/run_daily_portal_reminders" \
+            --header "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
+            --header "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            --header "Content-Type: application/json" \
+            --data '{}'

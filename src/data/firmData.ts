@@ -73,6 +73,8 @@ export interface FirmMilestone {
 }
 
 export interface MatterDocument {
+  id?: string;
+  storagePath?: string;
   name: string;
   date: string;
   size: string;
