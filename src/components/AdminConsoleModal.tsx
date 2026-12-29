@@ -671,7 +671,7 @@ export const AdminConsoleModal: React.FC<AdminConsoleModalProps> = ({ isOpen, on
               )}
 
               <div id="admin-services" className="scroll-mt-4"><AdminServicesWorkspace adminId={profile.id}/></div>
-              <AdminReportsWorkspace/>
+              <div id="admin-reports" className="scroll-mt-4"><AdminReportsWorkspace /></div>
 
               <div className="grid gap-5 lg:grid-cols-[minmax(0,1.2fr)_minmax(320px,0.8fr)]">
                 <div className="space-y-4">
